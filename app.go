@@ -44,7 +44,7 @@ type App interface {
 	Driver() Driver
 
 	// UniqueID returns the application unique identifier, if set.
-	// This must be set for use of the [App.Preferences]. see [NewWithID].
+	// This must be set for use of the [App.Preferences]. see [fyne.io/fyne/v2/app.NewWithID].
 	UniqueID() string
 
 	// SendNotification sends a system notification that will be displayed in the operating system's notification area.
