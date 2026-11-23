@@ -2,10 +2,10 @@ package painter
 
 import (
 	"bytes"
+	"hash/maphash"
 	"image/color"
 	"image/draw"
 	"math"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -138,21 +138,15 @@ func CachedFontFace(style fyne.TextStyle, source fyne.Resource, o fyne.CanvasObj
 		return val
 	}
 
-	th := theme.CurrentForWidget(o)
-	font1 := th.Font(style)
-	// A scope's faces differ from the app's only by its theme's font, and every
-	// ThemeOverride makes a new scope on each Refresh. Key by that font so that
-	// scopes share an entry rather than each adding one that is never freed.
-	id := cacheID{style: style, font: font1}
-	if !hashable(font1) {
-		id = cacheID{style: style}
-		if o != nil { // for overridden themes get the cache key right
-			id.scope = cache.WidgetScopeID(o)
-		}
+	id := cacheID{style: style}
+	if o != nil { // for overridden themes get the cache key right
+		id.scope = cache.WidgetScopeID(o)
 	}
 
 	val, ok := fontCache.Load(id)
 	if !ok {
+		th := theme.CurrentForWidget(o)
+		font1 := th.Font(style)
 		var faces *dynamicFontMap
 
 		// Skip any nil fallback fonts — they can be nil when built with
@@ -205,6 +199,19 @@ func ClearFontCache() {
 	runBufferMut.Unlock()
 }
 
+// ReleaseFontScope drops the faces cached for a theme scope that is no longer in use.
+func ReleaseFontScope(scope string) {
+	if scope == "" {
+		return
+	}
+	fontCache.Range(func(id cacheID, _ *FontCacheItem) bool {
+		if id.scope == scope {
+			fontCache.Delete(id)
+		}
+		return true
+	})
+}
+
 // DrawString draws a string into an image.
 func DrawString(dst draw.Image, s string, color color.Color, f shaping.Fontmap, fontSize, scale float32, style fyne.TextStyle) {
 	DrawStringOffset(dst, s, color, f, fontSize, scale, style, 0)
@@ -230,11 +237,6 @@ func DrawStringOffset(dst draw.Image, s string, color color.Color, f shaping.Fon
 
 		r.DrawShapedRunAt(run, dst, int(x)-offset, yPix)
 	})
-}
-
-// hashable reports whether res can be used as a map key.
-func hashable(res fyne.Resource) bool {
-	return res != nil && reflect.ValueOf(res).Comparable()
 }
 
 func loadMeasureFont(data fyne.Resource) *font.Face {
@@ -625,13 +627,19 @@ type FontCacheItem struct {
 
 type cacheID struct {
 	style fyne.TextStyle
-	font  fyne.Resource
 	scope string
+}
+
+type parsedFontKey struct {
+	sum  uint64
+	size int
 }
 
 var (
 	fontCache       async.Map[cacheID, *FontCacheItem]
 	fontCustomCache async.Map[fyne.Resource, *FontCacheItem] // for custom resources
+
+	parsedFontSeed = maphash.MakeSeed()
 )
 
 type noopLogger struct{}
