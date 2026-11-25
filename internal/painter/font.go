@@ -2,7 +2,6 @@ package painter
 
 import (
 	"bytes"
-	"hash/maphash"
 	"image/color"
 	"image/draw"
 	"math"
@@ -630,16 +629,9 @@ type cacheID struct {
 	scope string
 }
 
-type parsedFontKey struct {
-	sum  uint64
-	size int
-}
-
 var (
 	fontCache       async.Map[cacheID, *FontCacheItem]
 	fontCustomCache async.Map[fyne.Resource, *FontCacheItem] // for custom resources
-
-	parsedFontSeed = maphash.MakeSeed()
 )
 
 type noopLogger struct{}
