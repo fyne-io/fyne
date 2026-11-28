@@ -275,8 +275,8 @@ func (w *window) SetContent(content fyne.CanvasObject) {
 	w.appContent = content
 
 	// The client-side decorations provide their own spacing: the implicit
-	// canvas padding would draw a frame of window background around the
-	// header bar and the content.
+	// canvas padding would leave a transparent frame (the surface is cleared
+	// with alpha 0), visible around a maximized or tiled window.
 	if w.needsDecorations() {
 		w.canvas.SetPadded(false)
 	}
@@ -359,6 +359,7 @@ func (w *window) processResized(width, height int) {
 
 	w.RunWithContext(func() {
 		w.platformResize(canvasSize)
+		w.applyWindowMargin()
 		// Wayland does not deliver expose events (X11 does, through the GLFW
 		// refresh callback), so nothing marks the resized canvas dirty and the
 		// window content is only repainted on the next unrelated refresh.

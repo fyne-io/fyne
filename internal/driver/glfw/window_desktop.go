@@ -79,9 +79,12 @@ type window struct {
 	// applied once per frame instead of once per configure event.
 	pendingResize    fyne.Size
 	hasPendingResize bool
+	csdMargin        int
 	appContent       fyne.CanvasObject
 	decorations      *decoratedWindow
 	titleLabel       *widget.Label
+	onStateChanged   func()
+	maximized        bool
 	created          bool
 	decorate         bool
 	closing          bool
@@ -409,6 +412,14 @@ func (w *window) moved(_ *glfw.Window, x, y int) {
 
 func (w *window) resized(_ *glfw.Window, width, height int) {
 	w.queueResize(width, height)
+}
+
+func (w *window) maximizedChanged(_ *glfw.Window, maximized bool) {
+	w.maximized = maximized
+	w.refreshDecorations()
+	if w.onStateChanged != nil {
+		w.onStateChanged()
+	}
 }
 
 // queueResize stores the latest window size. Compositors send many configure
@@ -855,6 +866,12 @@ func (w *window) create() {
 
 	// make the window hidden, we will set it up and then show it later
 	glfw.WindowHint(glfw.Visible, glfw.False)
+	if !w.decorate && build.IsWayland {
+		// ARGB surface: the painter clears with alpha 0 so the client-side
+		// decorations can draw their shadow and rounded corners.
+		glfw.WindowHint(glfw.TransparentFramebuffer, glfw.True)
+		os.Setenv("FYNE_TRANSPARENT", "1")
+	}
 	if w.decorate {
 		glfw.WindowHint(glfw.Decorated, glfw.True)
 	} else {
@@ -929,6 +946,7 @@ func (w *window) create() {
 	win.SetCloseCallback(w.closed)
 	win.SetPosCallback(w.moved)
 	win.SetSizeCallback(w.resized)
+	win.SetMaximizeCallback(w.maximizedChanged)
 	win.SetFramebufferSizeCallback(w.frameSized)
 	win.SetRefreshCallback(w.refresh)
 	win.SetContentScaleCallback(w.scaled)
@@ -999,4 +1017,51 @@ func (w *window) RequestWindowMaximize() {
 		return
 	}
 	w.viewport.Maximize()
+}
+
+// SetWindowMargin declares a transparent margin around the visible content.
+func (w *window) SetWindowMargin(margin int) {
+	w.csdMargin = margin
+	w.applyWindowMargin()
+}
+
+// IsMaximized reports whether the window is currently maximized.
+func (w *window) IsMaximized() bool {
+	return w.maximized
+}
+
+// SetOnWindowStateChanged registers a callback for maximize/restore.
+func (w *window) SetOnWindowStateChanged(f func()) {
+	w.onStateChanged = f
+}
+
+// applyWindowMargin tells the compositor about the visible part of the surface:
+// the shadow margin is not part of the window, and does not take input.
+func (w *window) applyWindowMargin() {
+	if w.viewport == nil {
+		return
+	}
+
+	// A maximized window has no margin: it fills the work area.
+	flat := w.maximized
+
+	if w.csdMargin <= 0 || flat {
+		// Reset the input region to the whole surface.
+		if flat {
+			w.viewport.SetInputRegion(0, 0, 0, 0)
+		}
+		return
+	}
+	size := w.canvas.Size()
+	margin := w.csdMargin
+	width := int(size.Width) - 2*margin
+	height := int(size.Height) - 2*margin
+	if width <= 0 || height <= 0 {
+		return
+	}
+	// The window geometry is deliberately not set: some compositors feed it
+	// back as the next configure size, which shrinks the window by one margin
+	// on every focus or workspace change. The input region is enough to let
+	// clicks through the shadow.
+	w.viewport.SetInputRegion(margin, margin, width, height)
 }

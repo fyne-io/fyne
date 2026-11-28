@@ -48,4 +48,12 @@ type CSDWindow interface {
 	RequestWindowMinimize()
 	// RequestWindowMaximize toggles the maximized state.
 	RequestWindowMaximize()
+	// SetWindowMargin declares a transparent margin around the visible content
+	// (used for a client-side shadow). The compositor only sees the content.
+	SetWindowMargin(margin int)
+	// IsMaximized reports whether the window is currently maximized.
+	IsMaximized() bool
+	// SetOnWindowStateChanged registers a callback called when the window is
+	// maximized or restored.
+	SetOnWindowStateChanged(func())
 }

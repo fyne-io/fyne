@@ -4,6 +4,7 @@ package gl
 import (
 	"fmt"
 	"image"
+	"os"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -81,8 +82,12 @@ func (p *painter) Clear() {
 	// Anything still queued belongs to a frame that is about to be wiped.
 	p.glyphPending = p.glyphPending[:0]
 	p.linePending = p.linePending[:0]
-	r, g, b, a := theme.Color(theme.ColorNameBackground).RGBA()
-	p.ctx.ClearColor(float32(r)/max16bit, float32(g)/max16bit, float32(b)/max16bit, float32(a)/max16bit)
+	if os.Getenv("FYNE_TRANSPARENT") != "" {
+		p.ctx.ClearColor(0, 0, 0, 0)
+	} else {
+		r, g, b, a := theme.Color(theme.ColorNameBackground).RGBA()
+		p.ctx.ClearColor(float32(r)/max16bit, float32(g)/max16bit, float32(b)/max16bit, float32(a)/max16bit)
+	}
 	p.ctx.Clear(bitColorBuffer | bitDepthBuffer)
 	p.logError()
 }
