@@ -431,6 +431,18 @@ func (w *window) queueResize(width, height int) {
 	w.hasPendingResize = true
 }
 
+// takePendingResize returns the size queued by queueResize, if any, and clears
+// the pending flag so that a size is only applied once per frame.
+func (w *window) takePendingResize() (fyne.Size, bool) {
+	if !w.hasPendingResize {
+		return fyne.Size{}, false
+	}
+
+	size := w.pendingResize
+	w.hasPendingResize = false
+	return size, true
+}
+
 func (w *window) scaled(_ *glfw.Window, x, _ float32) {
 	if !build.IsWayland { // other platforms handle this using older APIs
 		return
