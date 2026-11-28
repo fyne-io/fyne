@@ -26,6 +26,7 @@ import (
 	"fyne.io/fyne/v2/internal/scale"
 	"fyne.io/fyne/v2/internal/svg"
 	"fyne.io/fyne/v2/storage"
+	"fyne.io/fyne/v2/widget"
 
 	"github.com/go-gl/glfw/v3.4/glfw"
 )
@@ -78,6 +79,9 @@ type window struct {
 	// applied once per frame instead of once per configure event.
 	pendingResize    fyne.Size
 	hasPendingResize bool
+	appContent       fyne.CanvasObject
+	decorations      *decoratedWindow
+	titleLabel       *widget.Label
 	created          bool
 	decorate         bool
 	closing          bool
@@ -962,4 +966,37 @@ func (w *window) view() *glfw.Window {
 		return nil
 	}
 	return w.viewport
+}
+
+// RequestWindowMove starts an interactive window move (client-side decorations).
+func (w *window) RequestWindowMove() {
+	if w.viewport != nil {
+		w.viewport.RequestWindowMove()
+	}
+}
+
+// RequestWindowResize starts an interactive window resize from the given edges.
+func (w *window) RequestWindowResize(edges int) {
+	if w.viewport != nil {
+		w.viewport.RequestWindowResize(edges)
+	}
+}
+
+// RequestWindowMinimize iconifies the window.
+func (w *window) RequestWindowMinimize() {
+	if w.viewport != nil {
+		w.viewport.Iconify()
+	}
+}
+
+// RequestWindowMaximize toggles the maximized state of the window.
+func (w *window) RequestWindowMaximize() {
+	if w.viewport == nil {
+		return
+	}
+	if w.viewport.GetAttrib(glfw.Maximized) == 1 {
+		w.viewport.Restore()
+		return
+	}
+	w.viewport.Maximize()
 }

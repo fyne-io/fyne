@@ -20,3 +20,32 @@ type Window interface {
 	// than the coordinates of the current monitor.
 	RequestPosition(x, y int)
 }
+
+// Resize edges for CSDWindow.RequestWindowResize. They match the Wayland
+// xdg_toplevel values.
+const (
+	ResizeEdgeTop         = 1
+	ResizeEdgeBottom      = 2
+	ResizeEdgeLeft        = 4
+	ResizeEdgeRight       = 8
+	ResizeEdgeTopLeft     = 5
+	ResizeEdgeBottomLeft  = 6
+	ResizeEdgeTopRight    = 9
+	ResizeEdgeBottomRight = 10
+)
+
+// CSDWindow is implemented by windows that draw their own decorations
+// (client-side decorations). Applications can type-assert their window to this
+// interface to start a move or a resize from their own title bar.
+type CSDWindow interface {
+	// RequestWindowMove starts an interactive move of the window, using the
+	// last pointer press. The compositor (or the window manager) takes over.
+	RequestWindowMove()
+	// RequestWindowResize starts an interactive resize from the given edges,
+	// a bitwise OR of the ResizeEdge constants.
+	RequestWindowResize(edges int)
+	// RequestWindowMinimize iconifies the window.
+	RequestWindowMinimize()
+	// RequestWindowMaximize toggles the maximized state.
+	RequestWindowMaximize()
+}

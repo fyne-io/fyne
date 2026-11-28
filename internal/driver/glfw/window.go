@@ -32,6 +32,9 @@ func (w *window) Title() string {
 
 func (w *window) SetTitle(title string) {
 	w.title = title
+	if w.titleLabel != nil {
+		w.titleLabel.SetText(title)
+	}
 
 	w.runOnMainWhenCreated(func() {
 		w.view().SetTitle(title)
@@ -265,11 +268,20 @@ func (*window) Clipboard() fyne.Clipboard {
 }
 
 func (w *window) Content() fyne.CanvasObject {
-	return w.canvas.Content()
+	return w.appContent
 }
 
 func (w *window) SetContent(content fyne.CanvasObject) {
-	w.canvas.SetContent(content)
+	w.appContent = content
+
+	// The client-side decorations provide their own spacing: the implicit
+	// canvas padding would draw a frame of window background around the
+	// header bar and the content.
+	if w.needsDecorations() {
+		w.canvas.SetPadded(false)
+	}
+
+	w.canvas.SetContent(w.windowContent())
 
 	async.EnsureMain(func() {
 		w.RunWithContext(w.RescaleContext)
