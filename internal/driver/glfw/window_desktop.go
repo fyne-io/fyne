@@ -71,12 +71,17 @@ func initCursors() {
 var _ fyne.Window = (*window)(nil)
 
 type window struct {
-	viewport  *glfw.Window
-	frame     presentGate
-	created   bool
-	decorate  bool
-	closing   bool
-	fixedSize bool
+	viewport *glfw.Window
+	frame    presentGate
+
+	// pendingResize keeps the latest size sent by the compositor; it is
+	// applied once per frame instead of once per configure event.
+	pendingResize    fyne.Size
+	hasPendingResize bool
+	created          bool
+	decorate         bool
+	closing          bool
+	fixedSize        bool
 
 	cursor       desktop.Cursor
 	customCursor *glfw.Cursor
@@ -399,7 +404,31 @@ func (w *window) moved(_ *glfw.Window, x, y int) {
 }
 
 func (w *window) resized(_ *glfw.Window, width, height int) {
-	w.processResized(width, height)
+	w.queueResize(width, height)
+}
+
+// queueResize stores the latest window size. Compositors send many configure
+// events during an interactive resize and applying each of them costs a full
+// layout, which makes the window stutter: only the last size matters.
+func (w *window) queueResize(width, height int) {
+	canvasSize := w.computeCanvasSize(width, height)
+	if !w.fullScreen {
+		w.width = scale.ToScreenCoordinate(w.canvas, canvasSize.Width)
+		w.height = scale.ToScreenCoordinate(w.canvas, canvasSize.Height)
+	}
+
+	if !w.visible {
+		w.canvas.Resize(canvasSize)
+		return
+	}
+	if w.fixedSize {
+		w.canvas.Resize(canvasSize)
+		w.fitContent()
+		return
+	}
+
+	w.pendingResize = canvasSize
+	w.hasPendingResize = true
 }
 
 func (w *window) scaled(_ *glfw.Window, x, _ float32) {
