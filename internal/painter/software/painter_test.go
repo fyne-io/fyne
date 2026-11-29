@@ -15,6 +15,8 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func makeTestImage(w, h int) image.Image {
@@ -597,6 +599,21 @@ func TestPainter_paintRectangle_clipped(t *testing.T) {
 	p := software.NewPainter()
 
 	test.AssertImageMatches(t, "draw_rect_clipped.png", p.Paint(c))
+}
+
+func TestPainter_paintRectangle_nilFill(t *testing.T) {
+	test.ApplyTheme(t, test.Theme())
+	bg := canvas.NewRectangle(color.NRGBA{R: 200, G: 0, B: 0, A: 255})
+
+	c := test.NewCanvas()
+	c.SetContent(bg)
+	c.Resize(fyne.NewSize(50, 50))
+	p := software.NewPainter()
+	want := p.Paint(c)
+
+	c.SetContent(container.NewStack(bg, canvas.NewRectangle(nil)))
+	c.Resize(fyne.NewSize(50, 50))
+	assert.Equal(t, want, p.Paint(c))
 }
 
 func TestPainter_paintRectangle_stroke(t *testing.T) {
