@@ -30,13 +30,14 @@ const (
 type decoratedWindow struct {
 	widget.BaseWidget
 
-	win        *window
-	content    fyne.CanvasObject
-	body       fyne.CanvasObject
-	titleBar   *canvas.Rectangle
-	background *decoratedBackgroundWidget
-	shadow     *decoratedShadowWidget
-	overlay    fyne.CanvasObject
+	win                *window
+	content            fyne.CanvasObject
+	body               fyne.CanvasObject
+	titleBar           fyne.CanvasObject
+	titleBarBackground *canvas.Rectangle
+	background         *decoratedBackgroundWidget
+	shadow             *decoratedShadowWidget
+	overlay            fyne.CanvasObject
 
 	size fyne.Size
 }
@@ -72,7 +73,8 @@ func newDecoratedWindow(w *window, content fyne.CanvasObject) *decoratedWindow {
 	// No separator under the title bar: the application usually puts its own
 	// toolbar there, and two stacked lines read as a gap between the bars.
 	titleBar, titleBackground := w.decoratedTitleBar()
-	d.titleBar = titleBackground
+	d.titleBar = titleBar
+	d.titleBarBackground = titleBackground
 	d.body = container.NewBorder(titleBar, nil, nil, nil, content)
 	d.background = decoratedBackground(theme.ColorNameBackground,
 		decorationRadius, decorationRadius, decorationRadius, decorationRadius)
@@ -88,9 +90,16 @@ func (d *decoratedWindow) CreateRenderer() fyne.WidgetRenderer {
 }
 
 // flat reports whether the window fills its area and must therefore drop the
-// shadow margin and the rounded corners: maximized or docked against an edge.
+// shadow margin and the rounded corners: maximized, docked against an edge, or
+// full screen.
 func (d *decoratedWindow) flat() bool {
-	return d.win.maximized || d.win.tiledEdges != 0
+	return d.win.maximized || d.win.tiledEdges != 0 || d.win.fullScreen
+}
+
+// fullscreen reports whether the window covers a whole monitor: it then shows
+// no title bar at all, the content takes the entire surface.
+func (d *decoratedWindow) fullscreen() bool {
+	return d.win.fullScreen
 }
 
 func (d *decoratedWindow) margin() float32 {
@@ -139,8 +148,9 @@ func (r *decoratedWindowRenderer) Layout(size fyne.Size) {
 
 	// The title bar sits at the top of the body: it takes the same rounding or
 	// it would cover the corners of the window.
-	d.titleBar.TopLeftCornerRadius = radius
-	d.titleBar.TopRightCornerRadius = radius
+	d.titleBarBackground.TopLeftCornerRadius = radius
+	d.titleBarBackground.TopRightCornerRadius = radius
+	d.setTitleBarVisible(!d.fullscreen())
 
 	d.shadow.Move(fyne.NewPos(0, 0))
 	d.shadow.Resize(size)
@@ -162,6 +172,25 @@ func (r *decoratedWindowRenderer) MinSize() fyne.Size {
 	return r.d.MinSize()
 }
 
+// setTitleBarVisible shows or hides the title bar. A full screen window shows
+// none: the content takes the whole surface.
+func (d *decoratedWindow) setTitleBarVisible(visible bool) {
+	if d.titleBar.Visible() == visible {
+		return
+	}
+	if visible {
+		d.titleBar.Show()
+	} else {
+		d.titleBar.Hide()
+	}
+
+	// A container only lays its children out when its size changes, and going
+	// full screen from a maximized window does not change the size.
+	if body, ok := d.body.(*fyne.Container); ok {
+		body.Layout.Layout(body.Objects, body.Size())
+	}
+}
+
 func (r *decoratedWindowRenderer) Refresh() {
 	if r.d.size.Width <= 0 || r.d.size.Height <= 0 {
 		return
@@ -169,11 +198,11 @@ func (r *decoratedWindowRenderer) Refresh() {
 	r.Layout(r.d.size)
 
 	focused := r.d.win.hasFocus
-	r.d.titleBar.FillColor = titleBarColor(focused)
+	r.d.titleBarBackground.FillColor = titleBarColor(focused)
 	r.d.shadow.setFocused(focused)
 
 	canvas.Refresh(r.d.background)
-	canvas.Refresh(r.d.titleBar)
+	canvas.Refresh(r.d.titleBarBackground)
 }
 
 func (r *decoratedWindowRenderer) Objects() []fyne.CanvasObject {

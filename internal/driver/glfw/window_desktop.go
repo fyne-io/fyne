@@ -1082,8 +1082,8 @@ func (w *window) applyWindowMargin() {
 	// Tiled windows dock against the screen edges: no margin and no shadow.
 	tiled := w.tiledEdges
 
-	// A maximized or tiled window has no margin: it fills the area.
-	flat := w.maximized || tiled != 0
+	// A maximized, tiled or full screen window has no margin: it fills the area.
+	flat := w.maximized || tiled != 0 || w.fullScreen
 
 	if w.csdMargin <= 0 || flat {
 		// Reset the input region to the whole surface.

@@ -163,6 +163,22 @@ func TestDecoratedWindowFollowsState(t *testing.T) {
 	w.tiledEdges = 0
 	d.Refresh()
 	check("untiled", decorationMargin, decorationRadius)
+
+	// A full screen window is kiosk material: no margin, no shadow and no title
+	// bar, the content takes the whole surface.
+	w.fullScreen = true
+	d.Refresh()
+	check("fullscreen", 0, 0)
+	if d.titleBar.Visible() {
+		t.Fatal("fullscreen: the title bar is still visible")
+	}
+
+	w.fullScreen = false
+	d.Refresh()
+	check("windowed", decorationMargin, decorationRadius)
+	if !d.titleBar.Visible() {
+		t.Fatal("windowed: the title bar is not visible")
+	}
 }
 
 // TestDecoratedWindowFollowsFocus checks that the decorations react to the
@@ -186,8 +202,8 @@ func TestDecoratedWindowFollowsFocus(t *testing.T) {
 	if focused == inactive {
 		t.Fatal("the title bar has the same colour focused and unfocused")
 	}
-	if d.titleBar.FillColor != focused {
-		t.Fatalf("focused: title bar %v, want %v", d.titleBar.FillColor, focused)
+	if d.titleBarBackground.FillColor != focused {
+		t.Fatalf("focused: title bar %v, want %v", d.titleBarBackground.FillColor, focused)
 	}
 	if visible := countVisible(renderer.rects); visible != len(renderer.rects) {
 		t.Fatalf("focused: %d of %d shadow layers, want all of them", visible, len(renderer.rects))
@@ -196,8 +212,8 @@ func TestDecoratedWindowFollowsFocus(t *testing.T) {
 	w.hasFocus = false
 	d.Refresh()
 
-	if d.titleBar.FillColor != inactive {
-		t.Fatalf("unfocused: title bar %v, want %v", d.titleBar.FillColor, inactive)
+	if d.titleBarBackground.FillColor != inactive {
+		t.Fatalf("unfocused: title bar %v, want %v", d.titleBarBackground.FillColor, inactive)
 	}
 	if visible := countVisible(renderer.rects); visible*2 != len(renderer.rects) {
 		t.Fatalf("unfocused: %d of %d shadow layers, want half of them", visible, len(renderer.rects))

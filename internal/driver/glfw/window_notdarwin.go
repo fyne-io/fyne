@@ -36,4 +36,7 @@ func (w *window) doApplyFullScreen(monitor *monitor, full bool) {
 		}
 		w.viewport.SetMonitor(nil, w.xpos, w.ypos, w.width, w.height, 0)
 	}
+
+	// A full screen window shows no title bar and no shadow margin.
+	w.refreshDecorations()
 }
