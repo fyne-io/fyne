@@ -8,6 +8,8 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	softwaredriver "fyne.io/fyne/v2/driver/software"
+	"fyne.io/fyne/v2/internal"
+	glpainter "fyne.io/fyne/v2/internal/painter/gl"
 	softpainter "fyne.io/fyne/v2/internal/painter/software"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/test"
@@ -160,4 +162,85 @@ func TestDecoratedWindowFollowsState(t *testing.T) {
 	w.tiledEdges = 0
 	d.Refresh()
 	check("untiled", decorationMargin, decorationRadius)
+}
+
+// recordingPainter remembers the opaque areas the canvas asked for and ignores
+// every other paint call: the geometry is what this test checks.
+type recordingPainter struct {
+	opaque []opaqueCall
+}
+
+type opaqueCall struct {
+	pos    fyne.Position
+	size   fyne.Size
+	radius float32
+}
+
+var _ glpainter.Painter = (*recordingPainter)(nil)
+
+func (*recordingPainter) Init()                                                                 {}
+func (*recordingPainter) Capture(fyne.Canvas) image.Image                                       { return nil }
+func (*recordingPainter) Clear()                                                                {}
+func (*recordingPainter) Free(fyne.CanvasObject)                                                {}
+func (*recordingPainter) MaxTextureSize() int                                                   { return 0 }
+func (*recordingPainter) Paint(fyne.CanvasObject, fyne.Position, fyne.Size, *internal.ClipItem) {}
+func (*recordingPainter) SetFrameBufferScale(float32)                                           {}
+func (*recordingPainter) SetOutputSize(int, int)                                                {}
+func (*recordingPainter) StartClipping(fyne.Position, fyne.Size)                                {}
+func (*recordingPainter) StopClipping()                                                         {}
+func (*recordingPainter) StartRoundedClip(fyne.Position, fyne.Size, float32) bool               { return true }
+func (*recordingPainter) StopRoundedClip()                                                      {}
+
+func (p *recordingPainter) PaintOpaque(pos fyne.Position, size fyne.Size, radius float32) {
+	p.opaque = append(p.opaque, opaqueCall{pos, size, radius})
+}
+
+// TestDecoratedCanvasKeepsBodyOpaque checks that a frame ends with a request to
+// mark the window body opaque: the surface is ARGB for the shadow, and a
+// translucent backdrop must not let the desktop show through the window.
+func TestDecoratedCanvasKeepsBodyOpaque(t *testing.T) {
+	app := test.NewApp()
+	defer test.NewApp()
+	app.Settings().SetTheme(theme.DarkTheme())
+
+	w := &window{title: "Fyne-Enki"}
+	d := newDecoratedWindow(w, buildFakeAppContent())
+	w.decorations = d
+
+	painter := &recordingPainter{}
+	c := newCanvas()
+	c.context = w
+	c.SetPainter(painter)
+	c.SetPadded(false) // what the driver does for decorated windows
+	c.SetContent(d)
+	c.Resize(fyne.NewSize(900, 620))
+
+	check := func(name string, wantPos fyne.Position, wantSize fyne.Size, wantRadius float32) {
+		t.Helper()
+		painter.opaque = nil
+		c.paint(c.Size())
+
+		if len(painter.opaque) != 1 {
+			t.Fatalf("%s: %d opaque area(s), want 1", name, len(painter.opaque))
+		}
+		got := painter.opaque[0]
+		if got.pos != wantPos || got.size != wantSize || got.radius != wantRadius {
+			t.Fatalf("%s: opaque area %v %v radius %v, want %v %v radius %v",
+				name, got.pos, got.size, got.radius, wantPos, wantSize, wantRadius)
+		}
+	}
+
+	// The margin of a floating window holds the shadow and stays transparent.
+	check("floating", fyne.NewPos(decorationMargin, decorationMargin),
+		fyne.NewSize(900-2*decorationMargin, 620-2*decorationMargin), decorationRadius)
+
+	// A maximized or tiled window fills the surface: there is no margin left.
+	w.maximized = true
+	d.Refresh()
+	check("maximized", fyne.NewPos(0, 0), fyne.NewSize(900, 620), 0)
+
+	w.maximized = false
+	w.tiledEdges = 4
+	d.Refresh()
+	check("tiled", fyne.NewPos(0, 0), fyne.NewSize(900, 620), 0)
 }

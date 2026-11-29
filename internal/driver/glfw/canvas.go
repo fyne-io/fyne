@@ -274,12 +274,54 @@ func (c *glCanvas) paint(size fyne.Size) {
 			c.DrawDebugOverlay(node.Obj(), pos, size, clips.Top())
 		}
 	}
-	c.WalkTrees(paint, afterPaint)
+	c.WalkContentTrees(paint, afterPaint)
+	pos, area, radius, decorated := c.decoratedBody()
+	if decorated {
+		c.paintDecoratedOverlays(paint, afterPaint, pos, area, radius)
+	} else {
+		c.WalkOverlayTrees(paint, afterPaint)
+	}
 	// The painter batches text and plain rectangles, so the tail of the tree can
 	// still be sitting in a queue when the walk ends.
 	if p, ok := c.Painter().(interface{ FlushGlyphs() }); ok {
 		p.FlushGlyphs()
 	}
+	// The body of a client-side decorated window is opaque even when what is
+	// painted on it is not: its surface has an alpha channel only for the
+	// shadow in the margin, and a translucent backdrop would let the desktop
+	// show through the window itself.
+	if decorated {
+		c.Painter().PaintOpaque(pos, area, radius)
+	}
+}
+
+// decoratedBody returns the visible part of a window drawn with client-side
+// decorations, in canvas coordinates, with the radius of its corners.
+func (c *glCanvas) decoratedBody() (fyne.Position, fyne.Size, float32, bool) {
+	w, ok := c.context.(*window)
+	if !ok || w.decorations == nil {
+		return fyne.Position{}, fyne.Size{}, 0, false
+	}
+	pos, area, radius := w.decorations.opaqueArea()
+	return pos, area, radius, true
+}
+
+// paintOverlays draws the overlay trees, such as dialogs and popups. For a
+// client-side decorated window they are clipped to the visible body: the
+// transparent margin only holds the shadow, and the blurred backdrop of a modal
+// dialog would otherwise flatten it and wash the alpha of the window.
+func (c *glCanvas) paintDecoratedOverlays(paint, afterPaint func(*common.RenderCacheNode, fyne.Position), pos fyne.Position, area fyne.Size, radius float32) {
+	if c.Painter().StartRoundedClip(pos, area, radius) {
+		c.WalkOverlayTrees(paint, afterPaint)
+		c.Painter().StopRoundedClip()
+		return
+	}
+
+	// No stencil buffer: the rounded corners will not be kept, but the overlays
+	// still stay out of the margin.
+	c.Painter().StartClipping(pos, area)
+	c.WalkOverlayTrees(paint, afterPaint)
+	c.Painter().StopClipping()
 }
 
 func (c *glCanvas) setMenuOverlay(b fyne.CanvasObject) {

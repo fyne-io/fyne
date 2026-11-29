@@ -96,6 +96,20 @@ func (d *decoratedWindow) margin() float32 {
 	return decorationMargin
 }
 
+// opaqueArea returns the part of the window that must stay opaque, in canvas
+// coordinates, and the radius of its corners. It matches the background drawn
+// behind the content: the transparent margin only holds the shadow.
+func (d *decoratedWindow) opaqueArea() (fyne.Position, fyne.Size, float32) {
+	margin := d.margin()
+	radius := float32(0)
+	if margin > 0 {
+		radius = decorationRadius
+	}
+	return fyne.NewPos(margin, margin),
+		fyne.NewSize(fyne.Max(d.size.Width-2*margin, 0), fyne.Max(d.size.Height-2*margin, 0)),
+		radius
+}
+
 // MinSize implements [fyne.Widget]. The transparent margin is only part of the
 // window when the shadow is shown.
 func (d *decoratedWindow) MinSize() fyne.Size {
@@ -114,17 +128,10 @@ func (r *decoratedWindowRenderer) Layout(size fyne.Size) {
 	d := r.d
 	d.size = size
 
+	// The background covers exactly the area kept opaque, so both are laid out
+	// from the same geometry.
+	origin, visible, radius := d.opaqueArea()
 	margin := d.margin()
-	radius := float32(decorationRadius)
-	if margin == 0 {
-		radius = 0
-	}
-
-	visible := fyne.NewSize(
-		fyne.Max(size.Width-2*margin, 0),
-		fyne.Max(size.Height-2*margin, 0),
-	)
-	origin := fyne.NewPos(margin, margin)
 
 	d.shadow.Move(fyne.NewPos(0, 0))
 	d.shadow.Resize(size)
