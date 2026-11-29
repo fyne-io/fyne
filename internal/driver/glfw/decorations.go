@@ -502,8 +502,13 @@ func (s *decoratedShadowWidget) CreateRenderer() fyne.WidgetRenderer {
 	layers := int(s.margin) * 2
 	rects := make([]*canvas.Rectangle, 0, layers)
 	for i := 0; i < layers; i++ {
+		// Each layer sits half a pixel further in than the previous one, so a
+		// pixel is covered by the layers of the outer part of the margin only,
+		// and by all of them against the window. The alphas are chosen so the
+		// stacked result peaks around 20% black at the window and fades to
+		// nothing at the outer edge, like the GTK / Adwaita window shadow.
 		ratio := float64(i) / float64(layers)
-		alpha := uint8(2 + 26*ratio*ratio)
+		alpha := uint8(1 + 5*ratio*ratio)
 		rects = append(rects, canvas.NewRectangle(color.NRGBA{R: 0x00, G: 0x00, B: 0x00, A: alpha}))
 	}
 	return &decoratedShadowRenderer{rects: rects, margin: s.margin, radius: s.radius}
