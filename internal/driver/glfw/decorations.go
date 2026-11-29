@@ -33,6 +33,7 @@ type decoratedWindow struct {
 	win        *window
 	content    fyne.CanvasObject
 	body       fyne.CanvasObject
+	titleBar   *canvas.Rectangle
 	background *decoratedBackgroundWidget
 	shadow     *decoratedShadowWidget
 	overlay    fyne.CanvasObject
@@ -70,10 +71,13 @@ func newDecoratedWindow(w *window, content fyne.CanvasObject) *decoratedWindow {
 	d := &decoratedWindow{win: w, content: content}
 	// No separator under the title bar: the application usually puts its own
 	// toolbar there, and two stacked lines read as a gap between the bars.
-	d.body = container.NewBorder(w.decoratedTitleBar(), nil, nil, nil, content)
+	titleBar, titleBackground := w.decoratedTitleBar()
+	d.titleBar = titleBackground
+	d.body = container.NewBorder(titleBar, nil, nil, nil, content)
 	d.background = decoratedBackground(theme.ColorNameBackground,
 		decorationRadius, decorationRadius, decorationRadius, decorationRadius)
 	d.shadow = decoratedShadow(decorationMargin, decorationRadius)
+	d.shadow.setFocused(w.hasFocus)
 	d.overlay = decoratedResizeOverlay(w)
 	d.ExtendBaseWidget(d)
 	return d
@@ -133,6 +137,11 @@ func (r *decoratedWindowRenderer) Layout(size fyne.Size) {
 	origin, visible, radius := d.opaqueArea()
 	margin := d.margin()
 
+	// The title bar sits at the top of the body: it takes the same rounding or
+	// it would cover the corners of the window.
+	d.titleBar.TopLeftCornerRadius = radius
+	d.titleBar.TopRightCornerRadius = radius
+
 	d.shadow.Move(fyne.NewPos(0, 0))
 	d.shadow.Resize(size)
 
@@ -158,7 +167,13 @@ func (r *decoratedWindowRenderer) Refresh() {
 		return
 	}
 	r.Layout(r.d.size)
+
+	focused := r.d.win.hasFocus
+	r.d.titleBar.FillColor = titleBarColor(focused)
+	r.d.shadow.setFocused(focused)
+
 	canvas.Refresh(r.d.background)
+	canvas.Refresh(r.d.titleBar)
 }
 
 func (r *decoratedWindowRenderer) Objects() []fyne.CanvasObject {
@@ -168,8 +183,9 @@ func (r *decoratedWindowRenderer) Objects() []fyne.CanvasObject {
 func (r *decoratedWindowRenderer) Destroy() {}
 
 // decoratedTitleBar builds the vanilla header bar: title on the left, window
-// buttons on the right, and a drag area behind them.
-func (w *window) decoratedTitleBar() fyne.CanvasObject {
+// buttons on the right, and a drag area behind them. It also returns the
+// background of the bar, so its colour can follow the focus of the window.
+func (w *window) decoratedTitleBar() (fyne.CanvasObject, *canvas.Rectangle) {
 	title := widget.NewLabel(w.title)
 	title.TextStyle = fyne.TextStyle{Bold: true}
 	title.Truncation = fyne.TextTruncateEllipsis
@@ -184,7 +200,20 @@ func (w *window) decoratedTitleBar() fyne.CanvasObject {
 	// Centred vertically inside the bar, whatever the label height.
 	titleBox := container.NewVBox(layout.NewSpacer(), title, layout.NewSpacer())
 
-	return container.NewPadded(container.New(decoratedTitleBarLayout{}, drag, titleBox, buttons))
+	background := canvas.NewRectangle(titleBarColor(w.hasFocus))
+	bar := container.NewPadded(container.New(decoratedTitleBarLayout{}, drag, titleBox, buttons))
+	return container.NewStack(background, bar), background
+}
+
+// titleBarColor returns the colour of the title bar for the focus state. GTK
+// gives the bar a shade of its own while the window is focused and lets it fall
+// back to the window background when the window steps back. Fyne has no window
+// header colour, so this uses the chrome surface of menus and popups.
+func titleBarColor(focused bool) color.Color {
+	if !focused {
+		return theme.Color(theme.ColorNameBackground)
+	}
+	return theme.Color(theme.ColorNameMenuBackground)
 }
 
 // decoratedTitleBarLayout lays the drag area over the whole bar, the title on
@@ -488,12 +517,13 @@ func (r *decoratedBackgroundRenderer) Destroy() {}
 type decoratedShadowWidget struct {
 	widget.BaseWidget
 
-	margin float32
-	radius float32
+	margin  float32
+	radius  float32
+	focused bool
 }
 
 func decoratedShadow(margin, radius float32) *decoratedShadowWidget {
-	s := &decoratedShadowWidget{margin: margin, radius: radius}
+	s := &decoratedShadowWidget{margin: margin, radius: radius, focused: true}
 	s.ExtendBaseWidget(s)
 	return s
 }
@@ -511,10 +541,21 @@ func (s *decoratedShadowWidget) CreateRenderer() fyne.WidgetRenderer {
 		alpha := uint8(1 + 5*ratio*ratio)
 		rects = append(rects, canvas.NewRectangle(color.NRGBA{R: 0x00, G: 0x00, B: 0x00, A: alpha}))
 	}
-	return &decoratedShadowRenderer{rects: rects, margin: s.margin, radius: s.radius}
+	return &decoratedShadowRenderer{owner: s, rects: rects, margin: s.margin, radius: s.radius}
+}
+
+// setFocused tells the shadow whether the window has the focus: the shadow
+// steps back when it does not, so an unfocused window reads as inactive.
+func (s *decoratedShadowWidget) setFocused(focused bool) {
+	if s.focused == focused {
+		return
+	}
+	s.focused = focused
+	s.Refresh()
 }
 
 type decoratedShadowRenderer struct {
+	owner  *decoratedShadowWidget
 	rects  []*canvas.Rectangle
 	margin float32
 	radius float32
@@ -534,7 +575,15 @@ func (r *decoratedShadowRenderer) MinSize() fyne.Size {
 }
 
 func (r *decoratedShadowRenderer) Refresh() {
-	for _, rect := range r.rects {
+	for i, rect := range r.rects {
+		// Half of the layers are dropped when the window is not focused: the
+		// shadow keeps its extent but half its density. Scaling the alphas
+		// instead would round the faintest ones to nothing and shrink it.
+		if r.owner.focused || i%2 == 1 {
+			rect.Show()
+		} else {
+			rect.Hide()
+		}
 		rect.Refresh()
 	}
 }

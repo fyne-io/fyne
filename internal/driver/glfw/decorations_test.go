@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	softwaredriver "fyne.io/fyne/v2/driver/software"
 	"fyne.io/fyne/v2/internal"
@@ -162,6 +163,55 @@ func TestDecoratedWindowFollowsState(t *testing.T) {
 	w.tiledEdges = 0
 	d.Refresh()
 	check("untiled", decorationMargin, decorationRadius)
+}
+
+// TestDecoratedWindowFollowsFocus checks that the decorations react to the
+// focus of the window: the title bar takes a shade of its own and the shadow
+// keeps only half of its layers when the window is not active.
+func TestDecoratedWindowFollowsFocus(t *testing.T) {
+	app := test.NewApp()
+	defer test.NewApp()
+	app.Settings().SetTheme(theme.DarkTheme())
+
+	w := &window{title: "Fyne-Enki", hasFocus: true}
+	d := newDecoratedWindow(w, buildFakeAppContent())
+	renderer := test.WidgetRenderer(d.shadow).(*decoratedShadowRenderer)
+
+	// Lay the decorations out, as the canvas does before the window is shown.
+	d.size = fyne.NewSize(900, 620)
+	d.Refresh()
+
+	focused := titleBarColor(true)
+	inactive := titleBarColor(false)
+	if focused == inactive {
+		t.Fatal("the title bar has the same colour focused and unfocused")
+	}
+	if d.titleBar.FillColor != focused {
+		t.Fatalf("focused: title bar %v, want %v", d.titleBar.FillColor, focused)
+	}
+	if visible := countVisible(renderer.rects); visible != len(renderer.rects) {
+		t.Fatalf("focused: %d of %d shadow layers, want all of them", visible, len(renderer.rects))
+	}
+
+	w.hasFocus = false
+	d.Refresh()
+
+	if d.titleBar.FillColor != inactive {
+		t.Fatalf("unfocused: title bar %v, want %v", d.titleBar.FillColor, inactive)
+	}
+	if visible := countVisible(renderer.rects); visible*2 != len(renderer.rects) {
+		t.Fatalf("unfocused: %d of %d shadow layers, want half of them", visible, len(renderer.rects))
+	}
+}
+
+func countVisible(objects []*canvas.Rectangle) int {
+	visible := 0
+	for _, object := range objects {
+		if object.Visible() {
+			visible++
+		}
+	}
+	return visible
 }
 
 // recordingPainter remembers the opaque areas the canvas asked for and ignores

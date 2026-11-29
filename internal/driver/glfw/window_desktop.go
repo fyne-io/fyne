@@ -85,6 +85,7 @@ type window struct {
 	titleLabel       *widget.Label
 	onStateChanged   func()
 	maximized        bool
+	hasFocus         bool
 	tiledEdges       int
 	created          bool
 	decorate         bool
@@ -829,6 +830,13 @@ func (w *window) charInput(_ *glfw.Window, char rune) {
 
 func (w *window) focused(_ *glfw.Window, focused bool) {
 	w.processFocused(focused)
+
+	// The decorations follow the focus: the title bar takes a shade of its own
+	// and the shadow steps back while the window is not active.
+	if w.hasFocus != focused {
+		w.hasFocus = focused
+		w.refreshDecorations()
+	}
 }
 
 func (*window) DetachCurrentContext() {
@@ -957,6 +965,9 @@ func (w *window) create() {
 	win.SetKeyCallback(w.keyPressed)
 	win.SetCharCallback(w.charInput)
 	win.SetFocusCallback(w.focused)
+	// A window may be created without the focus, so read the real state instead
+	// of assuming it: the decorations are built with it.
+	w.hasFocus = win.GetAttrib(glfw.Focused) == 1
 
 	w.canvas.detectedScale = w.detectScale()
 	w.canvas.scale = w.calculatedScale()
