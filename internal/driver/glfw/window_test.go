@@ -358,13 +358,17 @@ func TestWindow_HandleHoverable(t *testing.T) {
 
 func TestWindow_HandleOutsideHoverableObject(t *testing.T) {
 	w := createWindow("Test")
-	test.ApplyTheme(t, internalTest.DarkTheme(theme.DefaultTheme()))
+	runOnMain(func() {
+		test.ApplyTheme(t, internalTest.DarkTheme(theme.DefaultTheme()))
+	})
 	l := widget.NewList(
 		func() int { return 2 },
 		func() fyne.CanvasObject { return widget.NewEntry() },
 		func(widget.ListItemID, fyne.CanvasObject) {},
 	)
-	l.Resize(fyne.NewSize(200, 300))
+	runOnMain(func() {
+		l.Resize(fyne.NewSize(200, 300))
+	})
 	w.SetContent(l)
 	w.SetFixedSize(true)
 	ensureCanvasSize(t, w, fyne.NewSize(45, 44))
@@ -1392,7 +1396,9 @@ func TestWindow_TappedSecondary_OnPrimaryOnlyTarget(t *testing.T) {
 
 func TestWindow_TappedIgnoresScrollerClip(t *testing.T) {
 	w := createWindow("Test")
-	fyne.CurrentApp().Settings().SetTheme(internalTest.DarkTheme(theme.DefaultTheme()))
+	runOnMain(func() {
+		fyne.CurrentApp().Settings().SetTheme(internalTest.DarkTheme(theme.DefaultTheme()))
+	})
 	rect := canvas.NewRectangle(color.White)
 	rect.SetMinSize(fyne.NewSize(100, 100))
 	tapped := false
@@ -1648,7 +1654,9 @@ func TestWindow_SetPadded(t *testing.T) {
 	} else {
 		menuHeight = canvas.NewText("", color.Black).MinSize().Height + theme.Padding()*2
 	}
-	fyne.CurrentApp().Settings().SetTheme(internalTest.DarkTheme(theme.DefaultTheme()))
+	runOnMain(func() {
+		fyne.CurrentApp().Settings().SetTheme(internalTest.DarkTheme(theme.DefaultTheme()))
+	})
 	tests := []struct {
 		name               string
 		padding            bool
