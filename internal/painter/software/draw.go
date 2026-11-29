@@ -415,6 +415,9 @@ func drawOblong(c fyne.Canvas, obj fyne.CanvasObject, fill, stroke color.Color, 
 		drawShadow(c, obj, fyne.NewSize(width, height), shadow, 0, base, clip, pos)
 	}
 
+	if fill == nil {
+		return // as in the GL painter, a nil fill draws nothing
+	}
 	if fillRectFastPath(base, bounds, fill) {
 		return
 	}
