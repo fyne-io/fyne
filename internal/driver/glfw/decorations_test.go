@@ -117,8 +117,8 @@ func TestDecoratedWindowFlatCoversAll(t *testing.T) {
 	}
 }
 
-// TestDecoratedWindowFollowsState checks that maximizing and restoring only
-// re-lay the decorations out: no content tree is rebuilt, and the rounded
+// TestDecoratedWindowFollowsState checks that maximizing, restoring and tiling
+// only re-lay the decorations out: no content tree is rebuilt, and the rounded
 // corners come back when the window is restored.
 func TestDecoratedWindowFollowsState(t *testing.T) {
 	app := test.NewApp()
@@ -153,4 +153,11 @@ func TestDecoratedWindowFollowsState(t *testing.T) {
 	d.Refresh()
 	check("restored", decorationMargin, decorationRadius)
 
+	w.tiledEdges = 4
+	d.Refresh()
+	check("tiled", 0, 0)
+
+	w.tiledEdges = 0
+	d.Refresh()
+	check("untiled", decorationMargin, decorationRadius)
 }

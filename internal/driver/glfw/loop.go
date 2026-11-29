@@ -70,6 +70,8 @@ func (d *gLDriver) drawSingleFrame() {
 			continue
 		}
 
+		w.refreshWindowState()
+
 		if size, ok := w.takePendingResize(); ok {
 			w.RunWithContext(func() {
 				w.platformResize(size)

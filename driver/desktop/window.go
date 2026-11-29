@@ -53,6 +53,9 @@ type CSDWindow interface {
 	SetWindowMargin(margin int)
 	// IsMaximized reports whether the window is currently maximized.
 	IsMaximized() bool
+	// TiledEdges returns the edges the window is tiled against (bitwise OR),
+	// or 0 when it is floating.
+	TiledEdges() int
 	// SetOnWindowStateChanged registers a callback called when the window is
 	// maximized or restored.
 	SetOnWindowStateChanged(func())

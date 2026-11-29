@@ -83,10 +83,10 @@ func (d *decoratedWindow) CreateRenderer() fyne.WidgetRenderer {
 	return &decoratedWindowRenderer{d: d}
 }
 
-// flat reports whether the window fills the work area and must therefore drop
-// the shadow margin and the rounded corners.
+// flat reports whether the window fills its area and must therefore drop the
+// shadow margin and the rounded corners: maximized or docked against an edge.
 func (d *decoratedWindow) flat() bool {
-	return d.win.maximized
+	return d.win.maximized || d.win.tiledEdges != 0
 }
 
 func (d *decoratedWindow) margin() float32 {

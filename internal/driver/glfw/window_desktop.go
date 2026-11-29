@@ -85,6 +85,7 @@ type window struct {
 	titleLabel       *widget.Label
 	onStateChanged   func()
 	maximized        bool
+	tiledEdges       int
 	created          bool
 	decorate         bool
 	closing          bool
@@ -1030,6 +1031,31 @@ func (w *window) IsMaximized() bool {
 	return w.maximized
 }
 
+// refreshWindowState polls the compositor state that has no GLFW callback
+// (tiled edges) and notifies the application when it changes.
+func (w *window) refreshWindowState() {
+	if w.viewport == nil {
+		return
+	}
+	tiled := w.viewport.TiledEdges()
+	if tiled == w.tiledEdges {
+		return
+	}
+	w.tiledEdges = tiled
+	w.refreshDecorations()
+	if w.onStateChanged != nil {
+		w.onStateChanged()
+	}
+}
+
+// TiledEdges returns the edges the window is tiled against, or 0 when floating.
+func (w *window) TiledEdges() int {
+	if w.viewport == nil {
+		return 0
+	}
+	return w.viewport.TiledEdges()
+}
+
 // SetOnWindowStateChanged registers a callback for maximize/restore.
 func (w *window) SetOnWindowStateChanged(f func()) {
 	w.onStateChanged = f
@@ -1042,8 +1068,11 @@ func (w *window) applyWindowMargin() {
 		return
 	}
 
-	// A maximized window has no margin: it fills the work area.
-	flat := w.maximized
+	// Tiled windows dock against the screen edges: no margin and no shadow.
+	tiled := w.tiledEdges
+
+	// A maximized or tiled window has no margin: it fills the area.
+	flat := w.maximized || tiled != 0
 
 	if w.csdMargin <= 0 || flat {
 		// Reset the input region to the whole surface.
