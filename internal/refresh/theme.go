@@ -1,19 +1,17 @@
 // Package refresh coordinates refresh passes that are managed by the framework.
 package refresh
 
-import "sync/atomic"
-
-var themeDepth atomic.Int32
+var themeRefreshDepth int
 
 // BeginThemeRefresh starts a theme refresh pass and returns a function that ends it.
 func BeginThemeRefresh() func() {
-	themeDepth.Add(1)
+	themeRefreshDepth++
 	return func() {
-		themeDepth.Add(-1)
+		themeRefreshDepth--
 	}
 }
 
 // IsThemeRefreshing reports whether a theme refresh pass is active.
 func IsThemeRefreshing() bool {
-	return themeDepth.Load() > 0
+	return themeRefreshDepth > 0
 }
