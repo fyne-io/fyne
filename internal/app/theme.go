@@ -3,6 +3,7 @@ package app
 import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/internal/cache"
+	"fyne.io/fyne/v2/internal/refresh"
 )
 
 // ApplyThemeTo ensures that the specified canvasobject and all widgets and themeable objects will
@@ -15,7 +16,7 @@ func ApplyThemeTo(content fyne.CanvasObject, canv fyne.Canvas) {
 	// The tree walk below refreshes every object. Suppress recursive child
 	// refresh in Container.Refresh and Scroll.Refresh so a leaf is not
 	// refreshed once per ancestor level.
-	end := fyne.BeginThemeRefresh()
+	end := refresh.BeginThemeRefresh()
 	defer end()
 
 	applyThemeRecursive(content, canv)

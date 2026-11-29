@@ -1,5 +1,7 @@
 package fyne
 
+import "fyne.io/fyne/v2/internal/refresh"
+
 var (
 	// Declare conformity to [CanvasObject]
 	_ CanvasObject = (*Container)(nil)
@@ -132,7 +134,7 @@ func (c *Container) Position() Position {
 func (c *Container) Refresh() {
 	c.layout()
 
-	if !IsThemeRefreshing() {
+	if !refresh.IsThemeRefreshing() {
 		for _, child := range c.Objects {
 			child.Refresh()
 		}
