@@ -5,6 +5,7 @@ package repository
 import (
 	"bytes"
 	"errors"
+	"net/url"
 	"path"
 	"sort"
 	"strings"
@@ -23,16 +24,19 @@ var (
 	_ repository.HierarchicalRepository = (*BrowserFileRepository)(nil)
 )
 
-// BrowserFileRepository is the repository for the "file" scheme in a web browser.
+// BrowserFileScheme is the scheme of the URIs for files that the user chose in a web browser.
+const BrowserFileScheme = "webfile"
+
+// BrowserFileRepository is the repository for the "webfile" scheme in a web browser.
 //
 // A page cannot open files by where they are. What it has instead are the files and folders that
 // the user chose with the browser's picker: the browser gives a handle to each, from which it can
 // be read for as long as the page is open, but nothing of where it is. So each is given a URI
-// by name alone - file:///<file> or file:///<folder>/<path within it> - that can be listed and
-// read here. Choosing something of the same name again replaces what was chosen before.
+// by name alone - webfile:///<file> or webfile:///<folder>/<path within it> - that can be listed
+// and read here. Choosing something of the same name again replaces what was chosen before.
 //
-// Nor can a page write files by where they are. What is written to a file URI is handed to the
-// browser as a download, under the name of the URI, once the writer is closed.
+// Nor can a page write files by where they are. What is written to one of these URIs is handed to
+// the browser as a download, under the name of the URI, once the writer is closed.
 type BrowserFileRepository struct {
 	mu      sync.Mutex
 	files   map[string]js.Value // by path
@@ -57,7 +61,7 @@ func (r *BrowserFileRepository) AddFile(file js.Value) fyne.URI {
 	p := "/" + path.Base(path.Clean("/"+file.Get("name").String()))
 	r.remove(p)
 	r.add(p, file)
-	return repository.NewFileURI(p)
+	return browserFileURI(p)
 }
 
 // AddFolder records a JavaScript FileList, the files of a folder that the user chose, returning the
@@ -81,7 +85,13 @@ func (r *BrowserFileRepository) AddFolder(files js.Value) fyne.URI {
 	for i, p := range paths {
 		r.add(p, files.Index(i))
 	}
-	return repository.NewFileURI(root)
+	return browserFileURI(root)
+}
+
+// browserFileURI returns the URI for a path in this repository.
+func browserFileURI(p string) fyne.URI {
+	u, _ := repository.ParseURI((&url.URL{Scheme: BrowserFileScheme, Path: p}).String())
+	return u
 }
 
 // add records a file and the folders it is in. The lock must be held.
@@ -158,7 +168,7 @@ func (r *BrowserFileRepository) CanRead(u fyne.URI) (bool, error) {
 // everything has been written and the writer is closed.
 func (r *BrowserFileRepository) Download(name string) fyne.URIWriteCloser {
 	name = path.Base(path.Clean("/" + name))
-	return &browserDownload{uri: repository.NewFileURI("/" + name), name: name}
+	return &browserDownload{uri: browserFileURI("/" + name), name: name}
 }
 
 // Writer implements repository.WritableRepository.Writer
@@ -205,7 +215,7 @@ func (r *BrowserFileRepository) List(u fyne.URI) ([]fyne.URI, error) {
 
 	list := make([]fyne.URI, len(names))
 	for i, name := range names {
-		list[i] = repository.NewFileURI(path.Join(p, name))
+		list[i] = browserFileURI(path.Join(p, name))
 	}
 	return list, nil
 }

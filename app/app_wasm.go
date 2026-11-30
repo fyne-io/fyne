@@ -76,7 +76,7 @@ func stopWatchingTheme() {
 
 func (a *fyneApp) registerRepositories() {
 	// there are no files to open by path in a browser, only those the user has chosen
-	repository.Register(fyne.URISchemeFile, intRepo.BrowserFiles())
+	repository.Register(intRepo.BrowserFileScheme, intRepo.BrowserFiles())
 
 	repo, err := intRepo.NewIndexDBRepository()
 	if err != nil {
