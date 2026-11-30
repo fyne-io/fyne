@@ -355,16 +355,16 @@ func fastCopy(dst, src string) error {
 	})
 }
 
-// OpenSeekable opens the file at name for reading, if it is a regular file
-// that supports seeking (see CheckSeekable). Other files, such as named pipes
-// or devices, return repository.ErrOperationNotSupported without being opened,
-// as opening a named pipe blocks until it has a writer.
+// OpenSeekable opens the file at name for reading, if it is a file that
+// supports seeking (see CheckSeekable). Named pipes, sockets and devices
+// return repository.ErrOperationNotSupported without being opened, as opening
+// a named pipe blocks until it has a writer.
 func OpenSeekable(name string) (*os.File, error) {
 	info, err := os.Stat(name)
 	if err != nil {
 		return nil, err
 	}
-	if err = checkRegular(name, info); err != nil {
+	if err = checkFileType(name, info); err != nil {
 		return nil, err
 	}
 
@@ -380,16 +380,16 @@ func OpenSeekable(name string) (*os.File, error) {
 	return f, nil
 }
 
-// CheckSeekable checks that f is a regular file that can seek to its end and
-// back to the start, as needed by APIs such as http.ServeContent, leaving it
+// CheckSeekable checks that f is a file that can seek to its end and back to
+// the start, as needed by APIs such as http.ServeContent, leaving it
 // positioned at the start. It returns repository.ErrOperationNotSupported if
-// f is a stream, such as a pipe, or a device.
+// f is a stream, such as a pipe or socket, or a device.
 func CheckSeekable(f *os.File) error {
 	info, err := f.Stat()
 	if err != nil {
 		return err
 	}
-	if err = checkRegular(f.Name(), info); err != nil {
+	if err = checkFileType(f.Name(), info); err != nil {
 		return err
 	}
 
@@ -403,11 +403,15 @@ func CheckSeekable(f *os.File) error {
 	return nil
 }
 
-func checkRegular(name string, info fs.FileInfo) error {
+// checkFileType rejects directories, and pipes, sockets and devices, which
+// stream their data. Other files that are not regular are allowed, such as
+// Windows cloud files (for example OneDrive files on demand), which Go reports
+// as fs.ModeIrregular but which seek like any other file.
+func checkFileType(name string, info fs.FileInfo) error {
 	if info.IsDir() {
 		return &fs.PathError{Op: "read", Path: name, Err: syscall.EISDIR}
 	}
-	if !info.Mode().IsRegular() {
+	if info.Mode()&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice|fs.ModeCharDevice) != 0 {
 		return repository.ErrOperationNotSupported
 	}
 
