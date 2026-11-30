@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"testing"
 
 	"fyne.io/fyne/v2/storage"
@@ -168,6 +169,14 @@ func TestFileRepositoryReadSeeker(t *testing.T) {
 	assert.Error(t, err)
 	assert.NotErrorIs(t, err, repository.ErrOperationNotSupported)
 	assert.True(t, folder == nil, "expected a nil interface, got %#v", folder)
+}
+
+func TestSeekError(t *testing.T) {
+	notSeekable := &os.PathError{Op: "seek", Path: "foo", Err: syscall.ESPIPE}
+	assert.ErrorIs(t, seekError(notSeekable), repository.ErrOperationNotSupported)
+
+	failed := &os.PathError{Op: "seek", Path: "foo", Err: syscall.EIO}
+	assert.Equal(t, failed, seekError(failed))
 }
 
 func TestFileRepositoryWriter(t *testing.T) {

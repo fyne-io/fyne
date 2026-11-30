@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -107,13 +108,8 @@ func (*FileRepository) Reader(u fyne.URI) (fyne.URIReadCloser, error) {
 //
 // Since: 2.9
 func (*FileRepository) ReadSeeker(u fyne.URI) (fyne.URIReadSeekCloser, error) {
-	f, err := os.Open(u.Path())
+	f, err := OpenSeekable(u.Path())
 	if err != nil {
-		return nil, err
-	}
-
-	if err = CheckSeekable(f); err != nil {
-		_ = f.Close()
 		return nil, err
 	}
 
@@ -361,27 +357,74 @@ func fastCopy(dst, src string) error {
 	})
 }
 
-// CheckSeekable checks that f can seek to its end and back to the start, as
-// needed by APIs such as http.ServeContent, leaving it positioned at the start.
-// It returns repository.ErrOperationNotSupported if f is a stream, such as a
-// pipe, that does not support this.
+// OpenSeekable opens the file at name for reading, if it is a regular file
+// that supports seeking (see CheckSeekable). Other files, such as named pipes
+// or devices, return repository.ErrOperationNotSupported without being opened,
+// as opening a named pipe blocks until it has a writer.
+func OpenSeekable(name string) (*os.File, error) {
+	info, err := os.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkRegular(name, info); err != nil {
+		return nil, err
+	}
+
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	if err = CheckSeekable(f); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+
+	return f, nil
+}
+
+// CheckSeekable checks that f is a regular file that can seek to its end and
+// back to the start, as needed by APIs such as http.ServeContent, leaving it
+// positioned at the start. It returns repository.ErrOperationNotSupported if
+// f is a stream, such as a pipe, or a device.
 func CheckSeekable(f *os.File) error {
 	info, err := f.Stat()
 	if err != nil {
 		return err
 	}
-	if info.IsDir() {
-		return &fs.PathError{Op: "read", Path: f.Name(), Err: syscall.EISDIR}
+	if err = checkRegular(f.Name(), info); err != nil {
+		return err
 	}
 
 	if _, err = f.Seek(0, io.SeekEnd); err != nil {
-		return repository.ErrOperationNotSupported
+		return seekError(err)
 	}
 	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return seekError(err)
+	}
+
+	return nil
+}
+
+func checkRegular(name string, info fs.FileInfo) error {
+	if info.IsDir() {
+		return &fs.PathError{Op: "read", Path: name, Err: syscall.EISDIR}
+	}
+	if !info.Mode().IsRegular() {
 		return repository.ErrOperationNotSupported
 	}
 
 	return nil
+}
+
+// seekError returns repository.ErrOperationNotSupported for errors that mean
+// the file cannot seek, and any other error, such as a failed network
+// filesystem access, unchanged.
+func seekError(err error) error {
+	if errors.Is(err, syscall.ESPIPE) || errors.Is(err, syscall.EINVAL) {
+		return repository.ErrOperationNotSupported
+	}
+
+	return err
 }
 
 func openFile(uri fyne.URI, write bool, truncate bool) (*file, error) {

@@ -30,6 +30,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/internal/driver/mobile/app"
+	intRepo "fyne.io/fyne/v2/internal/repository"
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/storage/repository"
 )
@@ -129,16 +130,13 @@ func nativeFileOpen(f *fileOpen) (io.ReadCloser, error) {
 // fdPermissionDenied matches FD_PERMISSION_DENIED in android.c
 const fdPermissionDenied = -2
 
-func nativeFileOpenSeekable(u fyne.URI) (*os.File, func(), error) {
+func nativeFileOpenSeekable(u fyne.URI) (*os.File, func() error, error) {
 	if u == nil || u.String() == "" {
 		return nil, nil, storage.ErrNotExists
 	}
 	if u.Scheme() == fyne.URISchemeFile {
-		f, err := os.Open(u.Path())
-		if err != nil {
-			return nil, nil, err
-		}
-		return f, nil, nil
+		f, err := intRepo.OpenSeekable(u.Path())
+		return f, nil, err
 	}
 
 	uriStr := C.CString(u.String())
@@ -160,13 +158,21 @@ func nativeFileOpenSeekable(u fyne.URI) (*os.File, func(), error) {
 		return nil, nil, repository.ErrOperationNotSupported
 	}
 
-	closeParcel := func() {
-		app.RunOnJVM(func(_, env, ctx uintptr) error {
+	closeParcel := func() error {
+		return app.RunOnJVM(func(_, env, ctx uintptr) error {
 			C.closeFileDescriptor(C.uintptr_t(env), C.uintptr_t(ctx), pfd)
 			return nil
 		})
 	}
-	return os.NewFile(uintptr(fd), u.String()), closeParcel, nil
+
+	f := os.NewFile(uintptr(fd), u.String())
+	if err = intRepo.CheckSeekable(f); err != nil {
+		_ = f.Close()
+		_ = closeParcel()
+		return nil, nil, err
+	}
+
+	return f, closeParcel, nil
 }
 
 func saveStream(uri string, truncate bool) unsafe.Pointer {

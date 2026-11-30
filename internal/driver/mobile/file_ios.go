@@ -130,7 +130,7 @@ func existsURI(u fyne.URI) (bool, error) {
 	return bool(exists), nil
 }
 
-func nativeFileOpenSeekable(fyne.URI) (*os.File, func(), error) {
+func nativeFileOpenSeekable(fyne.URI) (*os.File, func() error, error) {
 	// TODO open a file descriptor within the security scope of the URL
 	return nil, nil, repository.ErrOperationNotSupported
 }

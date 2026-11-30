@@ -277,8 +277,8 @@ func Reader(u fyne.URI) (fyne.URIReadCloser, error) {
 //     repository.ErrOperationNotSupported is returned and the caller can
 //     fall back to Reader(). On iOS this is currently always the case.
 //
-//   - If the scheme of the given URI does not have a registered
-//     SeekableRepository instance, then this method will fail with a
+//   - If the repository registered for the scheme of the given URI is not
+//     a SeekableRepository, then this method will fail with a
 //     repository.ErrOperationNotSupported.
 //
 // ReadSeeker is backed by the repository system - this function calls

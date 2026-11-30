@@ -7,7 +7,9 @@ import (
 	"path"
 	"syscall"
 	"testing"
+	"time"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/storage/repository"
 
@@ -18,21 +20,33 @@ import (
 func TestFileRepositoryReadSeeker_Pipe(t *testing.T) {
 	fifoPath := path.Join(t.TempDir(), "fifo")
 	require.NoError(t, syscall.Mkfifo(fifoPath, 0o600))
-
-	// keep a writer open so that opening the read end does not block
-	w, err := os.OpenFile(fifoPath, os.O_RDWR, 0)
-	require.NoError(t, err)
-	defer w.Close()
-
 	repository.Register("file", NewFileRepository())
-	r, err := storage.ReadSeeker(storage.NewFileURI(fifoPath))
-	assert.ErrorIs(t, err, repository.ErrOperationNotSupported)
-	assert.True(t, r == nil, "expected a nil interface, got %#v", r)
 
-	// a regular reader still works, so callers can fall back
-	reader, err := storage.Reader(storage.NewFileURI(fifoPath))
-	require.NoError(t, err)
-	reader.Close()
+	// opening a named pipe with no writer blocks, so this must not open it
+	type result struct {
+		r   fyne.URIReadSeekCloser
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		r, err := storage.ReadSeeker(storage.NewFileURI(fifoPath))
+		done <- result{r, err}
+	}()
+
+	select {
+	case res := <-done:
+		assert.ErrorIs(t, res.err, repository.ErrOperationNotSupported)
+		assert.True(t, res.r == nil, "expected a nil interface, got %#v", res.r)
+	case <-time.After(5 * time.Second):
+		t.Fatal("ReadSeeker blocked opening a named pipe")
+	}
+}
+
+func TestOpenSeekable_Device(t *testing.T) {
+	// devices can report successful seeks without being files
+	f, err := OpenSeekable("/dev/null")
+	assert.ErrorIs(t, err, repository.ErrOperationNotSupported)
+	assert.Nil(t, f)
 }
 
 func TestCheckSeekable_Pipe(t *testing.T) {

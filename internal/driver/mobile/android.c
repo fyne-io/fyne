@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #define LOG_FATAL(...) __android_log_print(ANDROID_LOG_FATAL, "Fyne", __VA_ARGS__)
 
@@ -213,7 +214,14 @@ static jobject openParcelFileDescriptor(JNIEnv *env, uintptr_t ctx, char* uriCst
 		return NULL;
 	}
 
-	return (*env)->NewGlobalRef(env, pfd);
+	jobject ref = (*env)->NewGlobalRef(env, pfd);
+	if (ref == NULL) {
+		(*env)->ExceptionClear(env);
+		close(*fd);
+		*fd = -1;
+		closeParcelFileDescriptor(env, pfd);
+	}
+	return ref;
 }
 
 // openFileDescriptor opens the URI for reading through the content resolver.
