@@ -283,6 +283,38 @@ func TestGridWrap_Selection(t *testing.T) {
 	assert.Equal(t, 9, unselected)
 }
 
+func TestGridWrap_ResizeUpdatesContentHeight(t *testing.T) {
+	g := NewGridWrap(
+		func() int { return 40 },
+		func() fyne.CanvasObject { return NewIcon(theme.AccountIcon()) },
+		func(GridWrapItemID, fyne.CanvasObject) {},
+	)
+	g.Refresh() // measured before layout, when only one column fits
+	w := test.NewTempWindow(t, g)
+
+	item := g.itemMin
+	pad := g.Theme().Size(theme.SizeNamePadding)
+	height := func(rows float32) float32 {
+		return (item.Height+pad)*rows - pad
+	}
+
+	w.Resize(fyne.NewSize((item.Width+pad)*4+pad, 100))
+	g.Resize(fyne.NewSize((item.Width+pad)*4-pad, 100))
+	assert.Equal(t, 4, g.ColumnCount())
+	assert.Equal(t, height(10), g.contentMinSize().Height)
+	assert.Equal(t, height(10), g.scroller.Content.Size().Height)
+
+	g.Resize(fyne.NewSize(item.Width, 100))
+	assert.Equal(t, 1, g.ColumnCount())
+	assert.Equal(t, height(40), g.contentMinSize().Height)
+	assert.Equal(t, height(40), g.scroller.Content.Size().Height)
+
+	g.Resize(fyne.NewSize((item.Width+pad)*8-pad, 100))
+	assert.Equal(t, 8, g.ColumnCount())
+	assert.Equal(t, height(5), g.contentMinSize().Height)
+	assert.Equal(t, height(5), g.scroller.Content.Size().Height)
+}
+
 func TestGridWrap_ResizeToSameSizeBeforeRender(*testing.T) {
 	g := NewGridWrap(
 		func() int { return 1 },
