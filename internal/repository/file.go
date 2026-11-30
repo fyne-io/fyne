@@ -45,11 +45,13 @@ var (
 	_ repository.ListableRepository     = (*FileRepository)(nil)
 	_ repository.MovableRepository      = (*FileRepository)(nil)
 	_ repository.CopyableRepository     = (*FileRepository)(nil)
+	_ repository.SeekableRepository     = (*FileRepository)(nil)
 )
 
 var (
-	_ fyne.URIReadCloser  = (*file)(nil)
-	_ fyne.URIWriteCloser = (*file)(nil)
+	_ fyne.URIReadCloser     = (*file)(nil)
+	_ fyne.URIReadSeekCloser = (*file)(nil)
+	_ fyne.URIWriteCloser    = (*file)(nil)
 )
 
 type file struct {
@@ -98,6 +100,18 @@ func (*FileRepository) Exists(u fyne.URI) (bool, error) {
 // Since: 2.0
 func (*FileRepository) Reader(u fyne.URI) (fyne.URIReadCloser, error) {
 	return openFile(u, false, false)
+}
+
+// ReadSeeker returns a seekable reader for the given URI.
+//
+// Since: 2.9
+func (*FileRepository) ReadSeeker(u fyne.URI) (fyne.URIReadSeekCloser, error) {
+	f, err := openFile(u, false, false)
+	if err != nil {
+		return nil, err
+	}
+
+	return f, nil
 }
 
 // CanRead checks if the given URI can be read.

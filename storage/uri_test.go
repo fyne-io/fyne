@@ -477,6 +477,26 @@ func TestWriteAndDelete(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestReadSeeker_NotSupported(t *testing.T) {
+	// the in-memory repository does not implement SeekableRepository
+	m := intRepo.NewInMemoryRepository("uritest")
+	repository.Register("uritest", m)
+	m.Data["/foo"] = []byte{1, 2, 3}
+
+	foo, _ := storage.ParseURI("uritest:///foo")
+	r, err := storage.ReadSeeker(foo)
+	assert.ErrorIs(t, err, repository.ErrOperationNotSupported)
+	assert.Nil(t, r)
+
+	// the data should still be available through a regular reader
+	reader, err := storage.Reader(foo)
+	assert.NoError(t, err)
+	data, err := io.ReadAll(reader)
+	assert.NoError(t, err)
+	assert.Equal(t, []byte{1, 2, 3}, data)
+	reader.Close()
+}
+
 func TestCanWrite(t *testing.T) {
 	// set up our repository - it's OK if we already registered it
 	m := intRepo.NewInMemoryRepository("uritest")

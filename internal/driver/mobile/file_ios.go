@@ -24,6 +24,7 @@ import "C"
 import (
 	"errors"
 	"io"
+	"os"
 	"unsafe"
 
 	"fyne.io/fyne/v2"
@@ -127,6 +128,11 @@ func existsURI(u fyne.URI) (bool, error) {
 
 	exists := C.iosExistsPath(cStr)
 	return bool(exists), nil
+}
+
+func nativeFileOpenSeekable(fyne.URI) (*os.File, error) {
+	// TODO open a file descriptor within the security scope of the URL
+	return nil, repository.ErrOperationNotSupported
 }
 
 func nativeFileOpen(f *fileOpen) (io.ReadCloser, error) {

@@ -144,6 +144,39 @@ void* openStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
 	return (*env)->NewGlobalRef(env, stream);
 }
 
+// openFileDescriptor returns a file descriptor that can be used to read the URI,
+// or -1 if the content provider cannot supply one. The caller must close it.
+int openFileDescriptor(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
+	JNIEnv *env = (JNIEnv*)jni_env;
+	jobject resolver = getContentResolver(jni_env, ctx);
+
+	jclass resolverClass = (*env)->GetObjectClass(env, resolver);
+	jmethodID openFd = find_method(env, resolverClass, "openFileDescriptor", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;");
+
+	jobject uri = parseURI(jni_env, ctx, uriCstr);
+	jstring mode = (*env)->NewStringUTF(env, "r");
+	jobject pfd = (*env)->CallObjectMethod(env, resolver, openFd, uri, mode);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		return -1;
+	}
+	if (pfd == NULL) {
+		return -1;
+	}
+
+	// detach so that we own the descriptor and it stays open after the
+	// ParcelFileDescriptor is garbage collected
+	jclass pfdClass = (*env)->GetObjectClass(env, pfd);
+	jmethodID detachFd = find_method(env, pfdClass, "detachFd", "()I");
+	jint fd = (*env)->CallIntMethod(env, pfd, detachFd);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		return -1;
+	}
+
+	return fd;
+}
+
 void* saveStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr, bool truncate) {
 	JNIEnv *env = (JNIEnv*)jni_env;
 	jobject resolver = getContentResolver(jni_env, ctx);

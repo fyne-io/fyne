@@ -120,6 +120,50 @@ func TestFileRepositoryReader(t *testing.T) {
 	assert.Nil(t, err)
 }
 
+func TestFileRepositoryReadSeeker(t *testing.T) {
+	dir := t.TempDir()
+	fooPath := path.Join(dir, "foo")
+	err := os.WriteFile(fooPath, []byte("0123456789"), 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f := NewFileRepository()
+	repository.Register("file", f)
+
+	foo := storage.NewFileURI(fooPath)
+	r, err := storage.ReadSeeker(foo)
+	assert.NoError(t, err)
+	assert.Equal(t, foo, r.URI())
+	defer r.Close()
+
+	buf := make([]byte, 3)
+	pos, err := r.Seek(4, io.SeekStart)
+	assert.NoError(t, err)
+	assert.Equal(t, int64(4), pos)
+	_, err = io.ReadFull(r, buf)
+	assert.NoError(t, err)
+	assert.Equal(t, "456", string(buf))
+
+	pos, err = r.Seek(-2, io.SeekCurrent)
+	assert.NoError(t, err)
+	assert.Equal(t, int64(5), pos)
+	_, err = io.ReadFull(r, buf)
+	assert.NoError(t, err)
+	assert.Equal(t, "567", string(buf))
+
+	pos, err = r.Seek(-3, io.SeekEnd)
+	assert.NoError(t, err)
+	assert.Equal(t, int64(7), pos)
+	rest, err := io.ReadAll(r)
+	assert.NoError(t, err)
+	assert.Equal(t, "789", string(rest))
+
+	missing, err := storage.ReadSeeker(storage.NewFileURI(path.Join(dir, "missing")))
+	assert.Error(t, err)
+	assert.Nil(t, missing)
+}
+
 func TestFileRepositoryWriter(t *testing.T) {
 	dir := t.TempDir()
 

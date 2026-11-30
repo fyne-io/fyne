@@ -134,6 +134,23 @@ type AppendableRepository interface {
 	Appender(u fyne.URI) (fyne.URIWriteCloser, error)
 }
 
+// SeekableRepository is an extension of the Repository interface which also
+// supports opening readers that can seek within the data of a URI.
+// Repositories should only implement this if the underlying data source
+// allows random access, such as a local file. If a specific URI cannot be
+// seeked then ReadSeeker should return ErrOperationNotSupported.
+//
+// Since: 2.9
+type SeekableRepository interface {
+	Repository
+
+	// ReadSeeker will be used to implement calls to storage.ReadSeeker()
+	// for the registered scheme of this repository.
+	//
+	// Since: 2.9
+	ReadSeeker(u fyne.URI) (fyne.URIReadSeekCloser, error)
+}
+
 // ListableRepository is an extension of the Repository interface which also
 // supports obtaining directory listings (generally analogous to a directory
 // listing) for URIs of the scheme it is registered to.
