@@ -37,10 +37,10 @@ func names(uris []fyne.URI) []string {
 
 func TestBrowserFileRepository_File(t *testing.T) {
 	repo := BrowserFiles()
-	repository.Register("file", repo)
+	repository.Register(BrowserFileScheme, repo)
 
 	u := repo.AddFile(testBrowserFile("notes #1.txt", "", "first"))
-	assert.Equal(t, "file", u.Scheme())
+	assert.Equal(t, "webfile", u.Scheme())
 	assert.Equal(t, "/notes #1.txt", u.Path())
 
 	exists, err := storage.Exists(u)
@@ -64,7 +64,8 @@ func TestBrowserFileRepository_File(t *testing.T) {
 	data, _ = io.ReadAll(r)
 	assert.Equal(t, "second", string(data))
 
-	missing := storage.NewFileURI("/not chosen.txt")
+	missing, err := storage.ParseURI("webfile:///not%20chosen.txt")
+	require.NoError(t, err)
 	exists, err = storage.Exists(missing)
 	require.NoError(t, err)
 	assert.False(t, exists)
@@ -74,7 +75,7 @@ func TestBrowserFileRepository_File(t *testing.T) {
 
 func TestBrowserFileRepository_Folder(t *testing.T) {
 	repo := BrowserFiles()
-	repository.Register("file", repo)
+	repository.Register(BrowserFileScheme, repo)
 
 	files := js.Global().Get("Array").New()
 	files.Call("push", testBrowserFile("b.txt", "Album/b.txt", "bee"))
@@ -124,7 +125,7 @@ func TestBrowserFileRepository_Folder(t *testing.T) {
 
 func TestBrowserFileRepository_Download(t *testing.T) {
 	repo := BrowserFiles()
-	repository.Register("file", repo)
+	repository.Register(BrowserFileScheme, repo)
 
 	// note what is downloaded in place of having the browser do it
 	js.Global().Call("eval", `

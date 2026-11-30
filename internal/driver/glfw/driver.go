@@ -206,7 +206,10 @@ func (d *gLDriver) SetDisableScreenBlanking(disable bool) {
 
 // NewGLDriver sets up a new Driver instance implemented using the GLFW Go library and OpenGL bindings.
 func NewGLDriver() *gLDriver {
-	repository.Register("file", intRepo.NewFileRepository())
+	if runtime.GOOS != "js" {
+		// a page in a web browser cannot open standard file scheme
+		repository.Register("file", intRepo.NewFileRepository())
+	}
 
 	return &gLDriver{
 		done: make(chan struct{}),
