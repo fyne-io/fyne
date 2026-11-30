@@ -26,9 +26,9 @@ func nativeFileOpen(*fileOpen) (io.ReadCloser, error) {
 	return nil, nil
 }
 
-func nativeFileOpenSeekable(fyne.URI) (*os.File, error) {
+func nativeFileOpenSeekable(fyne.URI) (*os.File, func(), error) {
 	// not used as we use the internal FileRepository
-	return nil, repository.ErrOperationNotSupported
+	return nil, nil, repository.ErrOperationNotSupported
 }
 
 func nativeFileSave(*fileSave, bool) (io.WriteCloser, error) {

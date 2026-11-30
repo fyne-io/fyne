@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/storage/repository"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func checkExistance(p string) bool {
@@ -133,9 +134,9 @@ func TestFileRepositoryReadSeeker(t *testing.T) {
 
 	foo := storage.NewFileURI(fooPath)
 	r, err := storage.ReadSeeker(foo)
-	assert.NoError(t, err)
-	assert.Equal(t, foo, r.URI())
+	require.NoError(t, err)
 	defer r.Close()
+	assert.Equal(t, foo, r.URI())
 
 	buf := make([]byte, 3)
 	pos, err := r.Seek(4, io.SeekStart)
@@ -160,8 +161,13 @@ func TestFileRepositoryReadSeeker(t *testing.T) {
 	assert.Equal(t, "789", string(rest))
 
 	missing, err := storage.ReadSeeker(storage.NewFileURI(path.Join(dir, "missing")))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	assert.True(t, missing == nil, "expected a nil interface, got %#v", missing)
+
+	folder, err := storage.ReadSeeker(storage.NewFileURI(dir))
 	assert.Error(t, err)
-	assert.Nil(t, missing)
+	assert.NotErrorIs(t, err, repository.ErrOperationNotSupported)
+	assert.True(t, folder == nil, "expected a nil interface, got %#v", folder)
 }
 
 func TestFileRepositoryWriter(t *testing.T) {

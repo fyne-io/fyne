@@ -11,7 +11,8 @@ package mobile
 bool deleteURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr);
 bool existsURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr);
 void* openStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr);
-int openFileDescriptor(uintptr_t jni_env, uintptr_t ctx, char* uriCstr);
+void* openFileDescriptor(uintptr_t jni_env, uintptr_t ctx, char* uriCstr, int* fd);
+void closeFileDescriptor(uintptr_t jni_env, uintptr_t ctx, void* pfd);
 char* readStream(uintptr_t jni_env, uintptr_t ctx, void* stream, int len, int* total);
 void* saveStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr, bool truncate);
 void writeStream(uintptr_t jni_env, uintptr_t ctx, void* stream, char* data, int len);
@@ -22,6 +23,7 @@ import "C"
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"sync"
 	"unsafe"
@@ -124,31 +126,47 @@ func nativeFileOpen(f *fileOpen) (io.ReadCloser, error) {
 	return stream, nil
 }
 
-func nativeFileOpenSeekable(u fyne.URI) (*os.File, error) {
+// fdPermissionDenied matches FD_PERMISSION_DENIED in android.c
+const fdPermissionDenied = -2
+
+func nativeFileOpenSeekable(u fyne.URI) (*os.File, func(), error) {
 	if u == nil || u.String() == "" {
-		return nil, storage.ErrNotExists
+		return nil, nil, storage.ErrNotExists
+	}
+	if u.Scheme() == fyne.URISchemeFile {
+		f, err := os.Open(u.Path())
+		if err != nil {
+			return nil, nil, err
+		}
+		return f, nil, nil
 	}
 
 	uriStr := C.CString(u.String())
 	defer C.free(unsafe.Pointer(uriStr))
 
+	var pfd unsafe.Pointer
 	fd := C.int(-1)
-	app.RunOnJVM(func(_, env, ctx uintptr) error {
-		fd = C.openFileDescriptor(C.uintptr_t(env), C.uintptr_t(ctx), uriStr)
+	err := app.RunOnJVM(func(_, env, ctx uintptr) error {
+		pfd = C.openFileDescriptor(C.uintptr_t(env), C.uintptr_t(ctx), uriStr, &fd)
 		return nil
 	})
-	if fd < 0 {
-		return nil, repository.ErrOperationNotSupported
+	if err != nil {
+		return nil, nil, err
+	}
+	if pfd == nil {
+		if fd == fdPermissionDenied {
+			return nil, nil, &fs.PathError{Op: "open", Path: u.String(), Err: fs.ErrPermission}
+		}
+		return nil, nil, repository.ErrOperationNotSupported
 	}
 
-	f := os.NewFile(uintptr(fd), u.Name())
-	// some providers hand out a pipe that streams the data, which cannot seek
-	if _, err := f.Seek(0, io.SeekCurrent); err != nil {
-		f.Close()
-		return nil, repository.ErrOperationNotSupported
+	closeParcel := func() {
+		app.RunOnJVM(func(_, env, ctx uintptr) error {
+			C.closeFileDescriptor(C.uintptr_t(env), C.uintptr_t(ctx), pfd)
+			return nil
+		})
 	}
-
-	return f, nil
+	return os.NewFile(uintptr(fd), u.String()), closeParcel, nil
 }
 
 func saveStream(uri string, truncate bool) unsafe.Pointer {

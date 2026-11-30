@@ -486,7 +486,7 @@ func TestReadSeeker_NotSupported(t *testing.T) {
 	foo, _ := storage.ParseURI("uritest:///foo")
 	r, err := storage.ReadSeeker(foo)
 	assert.ErrorIs(t, err, repository.ErrOperationNotSupported)
-	assert.Nil(t, r)
+	assert.True(t, r == nil, "expected a nil interface, got %#v", r)
 
 	// the data should still be available through a regular reader
 	reader, err := storage.Reader(foo)
@@ -495,6 +495,30 @@ func TestReadSeeker_NotSupported(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, []byte{1, 2, 3}, data)
 	reader.Close()
+}
+
+type unseekableRepository struct {
+	*intRepo.InMemoryRepository
+}
+
+func (unseekableRepository) ReadSeeker(fyne.URI) (fyne.URIReadSeekCloser, error) {
+	return nil, repository.ErrOperationNotSupported
+}
+
+func TestReadSeeker_RepositoryError(t *testing.T) {
+	repository.Register("seektest", unseekableRepository{intRepo.NewInMemoryRepository("seektest")})
+
+	foo, _ := storage.ParseURI("seektest:///foo")
+	r, err := storage.ReadSeeker(foo)
+	assert.ErrorIs(t, err, repository.ErrOperationNotSupported)
+	assert.True(t, r == nil, "expected a nil interface, got %#v", r)
+}
+
+func TestReadSeeker_UnknownScheme(t *testing.T) {
+	foo, _ := storage.ParseURI("noseekrepo:///foo")
+	r, err := storage.ReadSeeker(foo)
+	assert.Error(t, err)
+	assert.Nil(t, r)
 }
 
 func TestCanWrite(t *testing.T) {

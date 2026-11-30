@@ -40,3 +40,10 @@ func TestFileRepositoryParent(t *testing.T) {
 	assert.NotNil(t, err)
 	assert.Nil(t, p)
 }
+
+func TestFileRepositoryReadSeeker(t *testing.T) {
+	// on desktop builds the mobile driver uses the internal FileRepository instead
+	r, err := (&mobileFileRepo{}).ReadSeeker(storage.NewFileURI("/foo"))
+	assert.ErrorIs(t, err, repository.ErrOperationNotSupported)
+	assert.True(t, r == nil, "expected a nil interface, got %#v", r)
+}

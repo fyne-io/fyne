@@ -261,14 +261,25 @@ func Reader(u fyne.URI) (fyne.URIReadCloser, error) {
 // the URI references, with support for seeking within it. This is useful for
 // APIs that require random access, such as [net/http.ServeContent].
 //
-// Not every data source can be seeked. If the repository for this URI scheme
-// does not support it, or the specific resource cannot be seeked (for example
-// an Android content provider that streams its data) then
-// repository.ErrOperationNotSupported is returned and the caller can fall
-// back to using Reader().
+// Each call opens a new reader, which must be closed when it is no longer
+// needed. A reader must not be used from multiple goroutines at the same time.
 //
-// Each returned reader keeps its own position and should not be shared
-// across goroutines.
+// This method can fail in several ways:
+//
+//   - Different permissions or credentials are required to read the
+//     referenced resource.
+//
+//   - The resource does not exist, or attempting to open it depended on a
+//     lower level operation such as a filesystem access that has failed.
+//
+//   - The resource can be read but does not support seeking, for example an
+//     Android content provider that streams its data. In this case
+//     repository.ErrOperationNotSupported is returned and the caller can
+//     fall back to Reader(). On iOS this is currently always the case.
+//
+//   - If the scheme of the given URI does not have a registered
+//     SeekableRepository instance, then this method will fail with a
+//     repository.ErrOperationNotSupported.
 //
 // ReadSeeker is backed by the repository system - this function calls
 // into a scheme-specific implementation from a registered repository.

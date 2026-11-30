@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/internal/goos"
@@ -106,12 +107,17 @@ func (*FileRepository) Reader(u fyne.URI) (fyne.URIReadCloser, error) {
 //
 // Since: 2.9
 func (*FileRepository) ReadSeeker(u fyne.URI) (fyne.URIReadSeekCloser, error) {
-	f, err := openFile(u, false, false)
+	f, err := os.Open(u.Path())
 	if err != nil {
 		return nil, err
 	}
 
-	return f, nil
+	if err = CheckSeekable(f); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+
+	return &file{File: f, uri: u}, nil
 }
 
 // CanRead checks if the given URI can be read.
@@ -353,6 +359,29 @@ func fastCopy(dst, src string) error {
 
 		return copyFile(dstPath, path)
 	})
+}
+
+// CheckSeekable checks that f can seek to its end and back to the start, as
+// needed by APIs such as http.ServeContent, leaving it positioned at the start.
+// It returns repository.ErrOperationNotSupported if f is a stream, such as a
+// pipe, that does not support this.
+func CheckSeekable(f *os.File) error {
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return &fs.PathError{Op: "read", Path: f.Name(), Err: syscall.EISDIR}
+	}
+
+	if _, err = f.Seek(0, io.SeekEnd); err != nil {
+		return repository.ErrOperationNotSupported
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return repository.ErrOperationNotSupported
+	}
+
+	return nil
 }
 
 func openFile(uri fyne.URI, write bool, truncate bool) (*file, error) {

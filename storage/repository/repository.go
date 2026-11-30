@@ -137,8 +137,9 @@ type AppendableRepository interface {
 // SeekableRepository is an extension of the Repository interface which also
 // supports opening readers that can seek within the data of a URI.
 // Repositories should only implement this if the underlying data source
-// allows random access, such as a local file. If a specific URI cannot be
-// seeked then ReadSeeker should return ErrOperationNotSupported.
+// allows random access, such as a local file. If the data for a specific URI
+// does not support seeking then ReadSeeker should return
+// ErrOperationNotSupported.
 //
 // Since: 2.9
 type SeekableRepository interface {

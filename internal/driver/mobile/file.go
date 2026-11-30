@@ -6,6 +6,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/internal/driver/mobile/app"
+	intRepo "fyne.io/fyne/v2/internal/repository"
 	"fyne.io/fyne/v2/storage"
 )
 
@@ -31,7 +32,17 @@ func fileReaderForURI(u fyne.URI) (fyne.URIReadCloser, error) {
 
 type fileReadSeeker struct {
 	*os.File
-	uri fyne.URI
+	uri  fyne.URI
+	done func()
+}
+
+func (f *fileReadSeeker) Close() error {
+	err := f.File.Close()
+	if f.done != nil {
+		f.done()
+		f.done = nil
+	}
+	return err
 }
 
 func (f *fileReadSeeker) URI() fyne.URI {
@@ -39,12 +50,18 @@ func (f *fileReadSeeker) URI() fyne.URI {
 }
 
 func fileReadSeekerForURI(u fyne.URI) (fyne.URIReadSeekCloser, error) {
-	f, err := nativeFileOpenSeekable(u)
+	f, done, err := nativeFileOpenSeekable(u)
 	if err != nil {
 		return nil, err
 	}
 
-	return &fileReadSeeker{File: f, uri: u}, nil
+	file := &fileReadSeeker{File: f, uri: u, done: done}
+	if err = intRepo.CheckSeekable(f); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+
+	return file, nil
 }
 
 func mobileFilter(filter storage.FileFilter) *app.FileFilter {
