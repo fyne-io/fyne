@@ -178,6 +178,7 @@ func (l *GridWrap) Resize(s fyne.Size) {
 	oldColCount := l.ColumnCount()
 	oldHeight := l.size.Height
 	l.colCountCache = 0
+	l.minSizeCache = fyne.Size{} // content height depends on the column count
 	l.BaseWidget.Resize(s)
 	newColCount := l.ColumnCount()
 
