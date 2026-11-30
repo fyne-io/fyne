@@ -105,8 +105,6 @@ func (*FileRepository) Reader(u fyne.URI) (fyne.URIReadCloser, error) {
 }
 
 // ReadSeeker returns a seekable reader for the given URI.
-//
-// Since: 2.9
 func (*FileRepository) ReadSeeker(u fyne.URI) (fyne.URIReadSeekCloser, error) {
 	f, err := OpenSeekable(u.Path())
 	if err != nil {
