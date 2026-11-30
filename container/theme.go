@@ -102,7 +102,10 @@ type overrideRenderer struct {
 	objs []fyne.CanvasObject
 }
 
-func (*overrideRenderer) Destroy() {
+// Destroy frees the faces cached for the override's scope.
+// If the override is shown again, CreateRenderer gives it a new scope.
+func (r *overrideRenderer) Destroy() {
+	painter.ReleaseFontScope(r.parent.scope)
 }
 
 func (r *overrideRenderer) Layout(s fyne.Size) {
