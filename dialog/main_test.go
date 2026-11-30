@@ -36,9 +36,8 @@ func TestMain(m *testing.M) {
 		log.Fatalln("Could not load the previews in testdata:", err)
 	}
 
-	code := m.Run()
+	m.Run()
 	_ = os.RemoveAll(root)
-	os.Exit(code)
 }
 
 // loadPreviews reads the preview of every file in dir, under both the relative
