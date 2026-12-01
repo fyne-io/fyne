@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/internal"
 	"fyne.io/fyne/v2/internal/cache"
+	"fyne.io/fyne/v2/internal/refresh"
 	"fyne.io/fyne/v2/theme"
 )
 
@@ -575,7 +576,7 @@ func (s *Scroll) SetMinSize(size fyne.Size) {
 func (s *Scroll) Refresh() {
 	s.refreshBars()
 
-	if s.Content != nil {
+	if s.Content != nil && !refresh.IsThemeRefreshing() {
 		s.Content.Refresh()
 	}
 }
