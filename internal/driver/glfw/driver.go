@@ -29,7 +29,10 @@ var curWindow *window
 
 // NewGLDriver sets up a new Driver instance implemented using the GLFW Go library and OpenGL bindings.
 func NewGLDriver() fyne.Driver {
-	repository.Register(fyne.URISchemeFile, intRepo.NewFileRepository())
+	if runtime.GOOS != goos.JavaScript {
+		// a page in a web browser cannot open standard file scheme
+		repository.Register(fyne.URISchemeFile, intRepo.NewFileRepository())
+	}
 
 	return &gLDriver{
 		done: make(chan struct{}),
