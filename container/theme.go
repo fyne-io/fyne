@@ -102,8 +102,7 @@ type overrideRenderer struct {
 	objs []fyne.CanvasObject
 }
 
-// Destroy frees the faces cached for the override's scope.
-// If the override is shown again, CreateRenderer gives it a new scope.
+// Destroy frees any resources associated with this ThemeOverride renderer.
 func (r *overrideRenderer) Destroy() {
 	painter.ReleaseFontScope(r.parent.scope)
 }
