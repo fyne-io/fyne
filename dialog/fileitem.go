@@ -5,9 +5,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/lang"
-	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -16,13 +14,6 @@ import (
 
 const (
 	cellWidthIcon = iconSize * 1.25
-
-	folderInsetBottom       = 25
-	folderInsetBottomInline = 6
-	folderInsetTop          = 20
-	folderInsetTopInline    = 6
-	folderInsetX            = 10
-	folderInsetXInline      = 4
 
 	iconSize       = 64
 	iconSizeInline = 24
@@ -46,15 +37,13 @@ func (i *fileDialogItem) CreateRenderer() fyne.WidgetRenderer {
 	text := widget.NewLabelWithStyle(i.name, fyne.TextAlignCenter, fyne.TextStyle{})
 	text.Truncation = fyne.TextTruncateEllipsis
 	text.Wrapping = fyne.TextWrapBreak
-	icon := widget.NewFileIcon(i.location)
-	over := &canvas.Image{}
+	icon := fancyfs.NewFileIcon(i.location) // adds folder artwork and image previews
 
 	return &fileItemRenderer{
 		item:         i,
 		icon:         icon,
 		text:         text,
-		over:         over,
-		objects:      []fyne.CanvasObject{icon, text, over},
+		objects:      []fyne.CanvasObject{icon, text},
 		fileTextSize: widget.NewLabel("M\nM").MinSize().Height, // cache two-line label height,
 	}
 }
@@ -113,9 +102,8 @@ type fileItemRenderer struct {
 	item         *fileDialogItem
 	fileTextSize float32
 
-	icon    *widget.FileIcon
+	icon    *fancyfs.FileIcon
 	text    *widget.Label
-	over    *canvas.Image
 	objects []fyne.CanvasObject
 }
 
@@ -124,18 +112,12 @@ func (s *fileItemRenderer) Layout(size fyne.Size) {
 		s.icon.Resize(fyne.NewSquareSize(iconSize))
 		s.icon.Move(fyne.NewPos((size.Width-iconSize)/2, 0))
 
-		s.over.Resize(fyne.NewSize(iconSize-folderInsetX*2, iconSize-folderInsetX-folderInsetBottom))
-		s.over.Move(s.icon.Position().AddXY(folderInsetX, folderInsetTop))
-
 		s.text.Alignment = fyne.TextAlignCenter
 		s.text.Resize(fyne.NewSize(size.Width, s.fileTextSize))
 		s.text.Move(fyne.NewPos(0, size.Height-s.fileTextSize))
 	} else {
 		s.icon.Resize(fyne.NewSquareSize(iconSizeInline))
 		s.icon.Move(fyne.NewPos(theme.Padding(), (size.Height-iconSizeInline)/2))
-
-		s.over.Resize(fyne.NewSize(iconSizeInline-folderInsetXInline*2, iconSizeInline-folderInsetXInline-folderInsetBottomInline))
-		s.over.Move(s.icon.Position().AddXY(folderInsetXInline, folderInsetTopInline))
 
 		s.text.Alignment = fyne.TextAlignLeading
 		textMin := s.text.MinSize()
@@ -158,31 +140,6 @@ func (s *fileItemRenderer) Refresh() {
 
 	s.text.SetText(s.item.name)
 	s.icon.SetURI(s.item.location)
-
-	loc := s.item.location
-	if loc.Path()[len(loc.Path())-1] == '/' {
-		loc, _ = storage.ParseURI(loc.String()[:len(loc.String())-1])
-	}
-
-	if ff, _ := fancyfs.DetailsForFolder(loc); ff != nil {
-		if ff.BackgroundURI != nil {
-			s.over.File = ff.BackgroundURI.Path()
-		} else {
-			s.over.File = ""
-		}
-		if ff.BackgroundResource != nil {
-			s.over.Resource = theme.NewColoredResource(ff.BackgroundResource, theme.ColorNameBackground)
-		} else {
-			s.over.Resource = nil
-		}
-		s.over.FillMode = ff.BackgroundFill
-	} else {
-		s.over.File = ""
-		s.over.Resource = nil
-		s.over.Image = nil
-	}
-
-	s.over.Refresh()
 }
 
 func (s *fileItemRenderer) Objects() []fyne.CanvasObject {

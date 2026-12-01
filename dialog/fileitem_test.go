@@ -74,12 +74,9 @@ func TestNewFileItem_Folder(t *testing.T) {
 	f := &fileDialog{file: &FileDialog{}}
 	_ = f.makeUI()
 
-	currentLister, err := storage.ListerForURI(storage.NewFileURI("."))
+	parentLister, err := storage.ListerForURI(storage.NewFileURI("."))
 	assert.NoError(t, err)
-
-	parentDir, err := storage.Parent(currentLister)
-	assert.NoError(t, err)
-	parentLister, err := storage.ListerForURI(parentDir)
+	currentLister, err := storage.ListerForURI(storage.NewFileURI("testdata"))
 	assert.NoError(t, err)
 
 	f.setLocation(parentLister)
