@@ -182,6 +182,7 @@ func (c *canvas) findObjectAtPositionMatching(pos fyne.Position, test func(objec
 }
 
 func (c *canvas) overlayChanged() {
+	remoteOverlayChanged(c) // TEMPORARY: see remote.go
 	c.device.handleKeyboard(c.Focused())
 	c.SetDirty()
 }
@@ -221,8 +222,8 @@ func (c *canvas) sizeContent(size fyne.Size) {
 	}
 
 	for _, overlay := range c.Overlays().List() {
-		overlay.Resize(areaSize)
 		overlay.Move(areaPos)
+		overlay.Resize(areaSize)
 	}
 
 	if c.padded {

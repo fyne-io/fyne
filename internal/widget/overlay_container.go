@@ -118,7 +118,14 @@ func (r *overlayRenderer) Layout(s fyne.Size) {
 	r.o.Content.Resize(size)
 
 	if r.o.Background != nil {
-		r.o.Background.Resize(s)
+		// The background should cover the full canvas, not just inside safe area.
+		bgPos, bgSize := fyne.Position{}, s
+		if r.o.canvas != nil && !r.o.canvas.Size().IsZero() {
+			bgPos = bgPos.Subtract(r.o.Position())
+			bgSize = internal.MaxSizes(s, r.o.canvas.Size())
+		}
+		r.o.Background.Move(bgPos)
+		r.o.Background.Resize(bgSize)
 	}
 
 	if r.o.manual { // position is overridden
