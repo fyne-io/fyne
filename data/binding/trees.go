@@ -600,6 +600,14 @@ type boundExternalTreeItem[T any] struct {
 	old        T
 }
 
+func (t *boundExternalTreeItem[T]) Set(val T) error {
+	t.lock.Lock()
+	t.old = val
+	t.lock.Unlock()
+
+	return t.doSet(val)
+}
+
 func (t *boundExternalTreeItem[T]) setIfChanged(val T) error {
 	t.lock.Lock()
 	if t.comparator(val, t.old) {

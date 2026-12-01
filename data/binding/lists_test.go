@@ -137,6 +137,25 @@ func TestExternalFloatList_Reload(t *testing.T) {
 	assert.False(t, calledChild)
 }
 
+func TestExternalFloatList_ReloadAfterSetValue(t *testing.T) {
+	l := []float64{1.0, 5.0}
+	f := BindFloatList(&l)
+
+	child, err := f.GetItem(1)
+	assert.Nil(t, err)
+	var seen float64
+	child.AddListener(NewDataListener(func() {
+		seen, _ = child.(Float).Get()
+	}))
+
+	assert.Nil(t, f.SetValue(1, 2.0))
+	assert.Equal(t, 2.0, seen)
+
+	l[1] = 5.0
+	assert.Nil(t, f.Reload())
+	assert.Equal(t, 5.0, seen)
+}
+
 func TestNewFloatList(t *testing.T) {
 	f := NewFloatList()
 	assert.Equal(t, 0, f.Length())
