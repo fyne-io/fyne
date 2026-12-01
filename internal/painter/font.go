@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image/color"
 	"image/draw"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -198,17 +199,31 @@ func ClearFontCache() {
 	runBufferMut.Unlock()
 }
 
-// ReleaseFontScope drops the faces cached for a theme scope that is no longer in use.
+// ReleaseFontScope drops the faces cached for a theme scope that is no longer in use,
+// and the strings shaped with them.
 func ReleaseFontScope(scope string) {
 	if scope == "" {
 		return
 	}
-	fontCache.Range(func(id cacheID, _ *FontCacheItem) bool {
+	var released []*dynamicFontMap
+	fontCache.Range(func(id cacheID, item *FontCacheItem) bool {
 		if id.scope == scope {
 			fontCache.Delete(id)
+			if faces, ok := item.Fonts.(*dynamicFontMap); ok {
+				released = append(released, faces)
+			}
 		}
 		return true
 	})
+	if len(released) == 0 {
+		return
+	}
+
+	runBufferMut.Lock()
+	maps.DeleteFunc(shapeCache, func(key shapeKey, _ *shapedString) bool {
+		return slices.Contains(released, key.faces)
+	})
+	runBufferMut.Unlock()
 }
 
 // DrawString draws a string into an image.

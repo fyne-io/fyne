@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -63,6 +64,21 @@ func TestCachedFontFace_ThemeWithNewResourcePerCall(t *testing.T) {
 		CachedFontFace(fyne.TextStyle{}, nil, text)
 	}
 	assert.Equal(t, entries, mapLength(&fontCache))
+}
+
+func TestReleaseFontScope_DropsShapedStrings(t *testing.T) {
+	ClearFontCache()
+	text := canvas.NewText("text", nil)
+	scope := cache.OverrideTheme(text, scopeFontTheme{theme.DefaultTheme(), theme.DefaultTextFont()})
+	scoped := CachedFontFace(fyne.TextStyle{}, nil, text)
+	app := CachedFontFace(fyne.TextStyle{}, nil, nil)
+	MeasureString(scoped.Fonts, "scoped", 14, fyne.TextStyle{})
+	MeasureString(app.Fonts, "app", 14, fyne.TextStyle{})
+	require.Len(t, shapeCache, 2)
+
+	ReleaseFontScope(scope)
+	assert.Len(t, shapeCache, 1)
+	assert.Contains(t, shapeCache, shapeKey{text: "app", faces: app.Fonts.(*dynamicFontMap), size: float32ToFixed266(14)})
 }
 
 // rescope does what ThemeOverride does on each Refresh.
