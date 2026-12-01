@@ -1,6 +1,7 @@
 package binding
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -590,4 +591,81 @@ func TestIntToFloat(t *testing.T) {
 	v2, err := i.Get()
 	assert.Nil(t, err)
 	assert.Equal(t, 5, v2)
+}
+
+type mockInt struct {
+	getVal   int
+	getErr   error
+	setErr   error
+	setCalls int
+	lastSet  int
+}
+
+func (*mockInt) AddListener(DataListener)    {}
+func (*mockInt) RemoveListener(DataListener) {}
+
+func (m *mockInt) Get() (int, error) {
+	return m.getVal, m.getErr
+}
+
+func (m *mockInt) Set(val int) error {
+	m.setCalls++
+	m.lastSet = val
+	if m.setErr != nil {
+		return m.setErr
+	}
+	m.getVal = val
+	return nil
+}
+
+func TestIntToFloat_SetSourceErrors(t *testing.T) {
+	errRead := errors.New("source read failed")
+	errWrite := errors.New("source write failed")
+
+	t.Run("get error propagated even when truncated value matches old", func(t *testing.T) {
+		tests := []struct {
+			name   string
+			getVal int
+			input  float64
+		}{
+			{name: "zero", getVal: 0, input: 0.0},
+			{name: "positive truncates to zero", getVal: 0, input: 0.75},
+			{name: "negative truncates to zero", getVal: 0, input: -0.75},
+			{name: "positive non-zero", getVal: 0, input: 1.5},
+			{name: "negative non-zero", getVal: 0, input: -1.5},
+			{name: "non-zero get value matches truncated input", getVal: 5, input: 5.9},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				src := &mockInt{getVal: tc.getVal, getErr: errRead}
+				f := IntToFloat(src)
+
+				err := f.Set(tc.input)
+				assert.ErrorIs(t, err, errRead)
+				assert.Equal(t, 0, src.setCalls)
+			})
+		}
+	})
+
+	t.Run("unchanged truncated value skips source Set when get succeeds", func(t *testing.T) {
+		src := &mockInt{getVal: 0}
+		f := IntToFloat(src)
+
+		assert.NoError(t, f.Set(0.75))
+		assert.Equal(t, 0, src.setCalls)
+
+		assert.NoError(t, f.Set(-0.75))
+		assert.Equal(t, 0, src.setCalls)
+	})
+
+	t.Run("changed truncated value writes to source and propagates write error", func(t *testing.T) {
+		src := &mockInt{getVal: 0, setErr: errWrite}
+		f := IntToFloat(src)
+
+		err := f.Set(3.9)
+		assert.ErrorIs(t, err, errWrite)
+		assert.Equal(t, 1, src.setCalls)
+		assert.Equal(t, 3, src.lastSet)
+	})
 }
