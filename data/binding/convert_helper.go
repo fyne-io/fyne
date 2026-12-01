@@ -92,7 +92,7 @@ func stripFormatPrecision(in string) string {
 
 	width, err := parseFloat(string(sizeRunes))
 	if err != nil {
-		return string(runes[:start+1]) + string(runes[:end])
+		return string(runes[:start+1]) + string(runes[end:])
 	}
 
 	if sizeRunes[0] == '.' { // formats like %.2f
