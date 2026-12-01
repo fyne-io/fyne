@@ -13,6 +13,8 @@ var (
 	_ repository.ListableRepository     = (*mobileFileRepo)(nil)
 	_ repository.WritableRepository     = (*mobileFileRepo)(nil)
 	_ repository.AppendableRepository   = (*mobileFileRepo)(nil)
+	_ repository.CopyableRepository     = (*mobileFileRepo)(nil)
+	_ repository.MovableRepository      = (*mobileFileRepo)(nil)
 )
 
 type mobileFileRepo struct{}
@@ -37,6 +39,10 @@ func (*mobileFileRepo) Child(u fyne.URI, name string) (fyne.URI, error) {
 	return repository.GenericChild(u, name)
 }
 
+func (*mobileFileRepo) Copy(source, destination fyne.URI) error {
+	return repository.GenericCopy(source, destination)
+}
+
 func (*mobileFileRepo) CreateListable(u fyne.URI) error {
 	return createListableURI(u)
 }
@@ -54,6 +60,10 @@ func (*mobileFileRepo) Exists(u fyne.URI) (bool, error) {
 
 func (*mobileFileRepo) List(u fyne.URI) ([]fyne.URI, error) {
 	return listURI(u)
+}
+
+func (*mobileFileRepo) Move(source, destination fyne.URI) error {
+	return repository.GenericMove(source, destination)
 }
 
 func (*mobileFileRepo) Parent(u fyne.URI) (fyne.URI, error) {
