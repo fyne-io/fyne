@@ -29,7 +29,10 @@ var curWindow *window
 
 // NewGLDriver sets up a new Driver instance implemented using the GLFW Go library and OpenGL bindings.
 func NewGLDriver() fyne.Driver {
-	repository.Register(fyne.URISchemeFile, intRepo.NewFileRepository())
+	if runtime.GOOS != goos.JavaScript {
+		// a page in a web browser cannot open standard file scheme
+		repository.Register(fyne.URISchemeFile, intRepo.NewFileRepository())
+	}
 
 	return &gLDriver{
 		done: make(chan struct{}),
@@ -40,6 +43,8 @@ type gLDriver struct {
 	windows     []fyne.Window
 	initialized bool
 	done        chan struct{}
+
+	quitBeforeRun bool
 
 	animation animation.Runner
 
@@ -105,7 +110,9 @@ func (d *gLDriver) Quit() {
 	// Only call close once to avoid panic.
 	if running.CompareAndSwap(true, false) {
 		close(d.done)
+		return
 	}
+	d.quitBeforeRun = true
 }
 
 func (*gLDriver) RenderedTextSize(text string, textSize float32, style fyne.TextStyle, source fyne.Resource) (size fyne.Size, baseline float32) {
@@ -118,7 +125,9 @@ func (d *gLDriver) Run() {
 	}
 
 	go d.catchTerm()
-	d.runGL()
+	if quitEarly := d.runGL(); quitEarly {
+		return
+	}
 
 	// Ensure lifecycle events run to completion before the app exits
 	l, _ := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle)

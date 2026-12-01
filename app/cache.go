@@ -39,7 +39,7 @@ func makeCache(a fyne.App) fyne.Cache {
 }
 
 func (c *cache) RootURI() fyne.URI {
-	return storage.NewFileURI(rootCacheDir(c.a))
+	return rootCacheURI(c.a)
 }
 
 func (c *cache) Exists(name string) bool {
@@ -68,7 +68,8 @@ func (c *cache) Remove(name string) error {
 }
 
 func (c *cache) encodePath(badName string) fyne.URI {
-	name := base64.StdEncoding.EncodeToString([]byte(badName))
+	// URL encoding is used as the standard alphabet contains "/", which is a path separator
+	name := base64.URLEncoding.EncodeToString([]byte(badName))
 	child, _ := storage.Child(c.a.Cache().RootURI(), name)
 	return child
 }
