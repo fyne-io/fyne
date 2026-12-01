@@ -17,8 +17,9 @@ More detailed release notes can be found on the [releases page](https://github.c
 * Software painter panics on canvas.Rectangle with nil FillColor (#6702)
 * GridWrap could show blank space after being resized whilst scrolled
 * Text after a missing glyph was drawn too far right and measured too wide
-* Possible memory leak when using a custom theme in a text heavy application
+* Possible memory leak when using a custom theme in a text heavy application (#6713)
 * Web: possible hang when the browser window regained focus
+* Objects inside some containers were refreshed multiple times on theme change
 
 
 ## 2.8.3 - 24 Nov 2026
