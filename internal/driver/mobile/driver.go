@@ -270,6 +270,10 @@ func (d *driver) Run() {
 					}
 				case mouse.ScrollEvent:
 					d.scrollCanvas(current, e)
+				case app.TextInputEvent:
+					if input, ok := c.Focused().(interface{ SetText(string) }); ok {
+						input.SetText(e.Text)
+					}
 				case key.Event:
 					if runtime.GOOS == goos.Android && e.Code == key.CodeDeleteBackspace && e.Rune < 0 && d.device.keyboardShown {
 						break // we are getting release/press on backspace during soft backspace
@@ -775,6 +779,10 @@ func (d *driver) typeDownCanvas(canvas *canvas, r rune, code key.Code, mod key.M
 				return
 			}
 		}
+	}
+
+	if d.remoteKeyDown(canvas, keyName) { // TEMPORARY: see remote.go
+		return
 	}
 
 	modifier := keyModifiers(mod)

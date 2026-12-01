@@ -18,6 +18,13 @@ struct utsname sysInfo;
 
 static CGFloat keyboardHeight;
 
+#if TARGET_OS_TV
+// keyboardActive is set from the app asking for the keyboard until it is closed.
+// Outside of that time the input view must not take focus or start editing by
+// itself, and while it is set the remote control belongs to the keyboard.
+static BOOL keyboardActive = NO;
+#endif
+
 @interface GoAppAppController : GLKViewController<UIContentContainer, GLKViewDelegate>
 @end
 
@@ -212,7 +219,13 @@ static int currentOrientation(void) {
 - (void)viewDidLoad {
 	[super viewDidLoad];
 	self.context = [[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES2];
+#if TARGET_OS_TV
+	// tvOS will not make a text field with no size the first responder
+	self.inputView = [[GoInputView alloc] initWithFrame:CGRectMake(0, 0, 1, 1)];
+	self.inputView.alpha = 0.011; // lowest value that still counts as visible
+#else
 	self.inputView = [[GoInputView alloc] initWithFrame:CGRectMake(0, 0, 0, 0)];
+#endif
 	self.inputView.delegate = self.inputView;
 	self.inputView.autocapitalizationType = UITextAutocapitalizationTypeNone;
 	self.inputView.autocorrectionType = UITextAutocorrectionTypeNo;
@@ -271,6 +284,10 @@ static int currentOrientation(void) {
 #define TOUCH_TYPE_END   2 // touch.TypeEnd
 
 static void sendTouches(int change, NSSet* touches) {
+#if TARGET_OS_TV
+	// Touches on tvOS come from the surface of the remote, not a position on screen.
+	return;
+#endif
 	CGFloat scale = [UIScreen mainScreen].nativeScale;
 	for (UITouch* touch in touches) {
 		CGPoint p = [touch locationInView:touch.view];
@@ -293,6 +310,90 @@ static void sendTouches(int change, NSSet* touches) {
 - (void)touchesCanceled:(NSSet*)touches withEvent:(UIEvent*)event {
     sendTouches(TOUCH_TYPE_END, touches);
 }
+
+#if TARGET_OS_TV
+// TEMPORARY: the TV remote is reported as key presses so that focus can be moved
+// and widgets activated. This will be replaced by game pad support, which will
+// treat the remote as a small game pad.
+#define KEY_CODE_TAB 43      // key.CodeTab
+#define KEY_CODE_SPACE 44    // key.CodeSpacebar
+#define KEY_CODE_RIGHT 79    // key.CodeRightArrow
+#define KEY_CODE_LEFT 80     // key.CodeLeftArrow
+#define KEY_CODE_DOWN 81     // key.CodeDownArrow
+#define KEY_CODE_UP 82       // key.CodeUpArrow
+#define KEY_CODE_BACK 301    // key.CodeBackButton
+
+static int keyCodeForPress(UIPressType type) {
+	switch (type) {
+	case UIPressTypeUpArrow:
+		return KEY_CODE_UP;
+	case UIPressTypeDownArrow:
+		return KEY_CODE_DOWN;
+	case UIPressTypeLeftArrow:
+		return KEY_CODE_LEFT;
+	case UIPressTypeRightArrow:
+		return KEY_CODE_RIGHT;
+	case UIPressTypeSelect:
+		return KEY_CODE_SPACE;
+	case UIPressTypePlayPause:
+		return KEY_CODE_TAB;
+	case UIPressTypeMenu:
+		return KEY_CODE_BACK;
+	default:
+		return -1;
+	}
+}
+
+// menuCaptured remembers if the menu press in progress was sent to the app, so
+// that its release goes to the same place. Otherwise it is left to the system,
+// which will leave the app.
+static BOOL menuCaptured = NO;
+
+// sendPresses passes the presses to the app, returning NO if any should be handled by the system.
+static BOOL sendPresses(NSSet<UIPress *> *presses, BOOL down) {
+	if (keyboardActive) {
+		return NO;
+	}
+
+	for (UIPress *press in presses) {
+		int code = keyCodeForPress(press.type);
+		if (code < 0) {
+			return NO;
+		}
+		if (code == KEY_CODE_BACK) {
+			if (down) {
+				menuCaptured = backCaptured() != 0;
+			}
+			if (!menuCaptured) {
+				return NO;
+			}
+		}
+	}
+
+	for (UIPress *press in presses) {
+		remotePress(keyCodeForPress(press.type), down ? 1 : 0);
+	}
+	return YES;
+}
+
+- (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+	if (!sendPresses(presses, YES)) {
+		[super pressesBegan:presses withEvent:event];
+	}
+}
+
+- (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+	if (!sendPresses(presses, NO)) {
+		[super pressesEnded:presses withEvent:event];
+	}
+}
+
+- (void)pressesCancelled:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+	if (!sendPresses(presses, NO)) {
+		[super pressesCancelled:presses withEvent:event];
+	}
+}
+#endif
 
 - (void) traitCollectionDidChange: (UITraitCollection *) previousTraitCollection {
     [super traitCollectionDidChange: previousTraitCollection];
@@ -330,6 +431,25 @@ static void sendTouches(int change, NSSet* touches) {
     return YES;
 }
 
+#if TARGET_OS_TV
+// The tvOS keyboard is full screen and edits the content of this field, which was
+// set to the text of the focused input. When it closes we pass back the result.
+- (void)textFieldDidEndEditing:(UITextField *)textField {
+    if (!keyboardActive) {
+        return;
+    }
+    keyboardActive = NO;
+    keyboardFinished((char *)[(textField.text ?: @"") UTF8String]);
+}
+
+- (BOOL)textFieldShouldBeginEditing:(UITextField *)textField {
+    return keyboardActive;
+}
+
+- (BOOL)canBecomeFocused {
+    return keyboardActive;
+}
+#else
 - (void)deleteBackward {
     keyboardDelete();
 }
@@ -338,8 +458,12 @@ static void sendTouches(int change, NSSet* touches) {
     keyboardTyped((char *)[string UTF8String]);
     return NO;
 }
+#endif
 
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
+#if TARGET_OS_TV
+    return YES;
+#endif
     if ([self returnKeyType] != UIReturnKeyDone) {
         keyboardTyped("\n");
         return YES;
@@ -407,12 +531,22 @@ bool isDark() {
 #define DEFAULT_KEYBOARD_CODE 0
 #define SINGLELINE_KEYBOARD_CODE 1
 #define NUMBER_KEYBOARD_CODE 2
+#define PASSWORD_KEYBOARD_CODE 3
 
-void showKeyboard(int keyboardType) {
+void showKeyboard(int keyboardType, char *text) {
     GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
     GoInputView *view = appDelegate.controller.inputView;
+    NSString *content = [NSString stringWithUTF8String:text]; // text is freed when we return
 
     dispatch_async(dispatch_get_main_queue(), ^{
+#if TARGET_OS_TV
+        if (keyboardActive) {
+            return; // already open, do not replace what is being edited
+        }
+        keyboardActive = YES;
+        view.text = content;
+        view.secureTextEntry = keyboardType == PASSWORD_KEYBOARD_CODE;
+#endif
         switch (keyboardType)
         {
             case DEFAULT_KEYBOARD_CODE:
@@ -436,7 +570,12 @@ void showKeyboard(int keyboardType) {
         // refresh settings if keyboard is already open
         [view reloadInputViews];
 
-        BOOL ret = [view becomeFirstResponder];
+        if (![view becomeFirstResponder]) {
+            NSLog(@"Unable to show the keyboard");
+#if TARGET_OS_TV
+            keyboardActive = NO;
+#endif
+        }
     });
 }
 

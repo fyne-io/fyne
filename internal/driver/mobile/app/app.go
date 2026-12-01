@@ -7,6 +7,8 @@
 package app
 
 import (
+	"sync/atomic"
+
 	"fyne.io/fyne/v2/internal/async"
 	"fyne.io/fyne/v2/internal/driver/mobile/event/lifecycle"
 	"fyne.io/fyne/v2/internal/driver/mobile/gl"
@@ -64,6 +66,12 @@ type PublishResult struct {
 	// preserved. If false, the contents are undefined.
 	BackBufferPreserved bool
 }
+
+// BackCaptured is set by the driver when a back (or menu) button press would be
+// handled by the app, such as dismissing an overlay, instead of leaving the app.
+//
+// TEMPORARY: part of the basic TV remote handling that game pad support will replace.
+var BackCaptured atomic.Bool
 
 var theApp = &app{
 	events:         async.NewUnboundedChan[any](),

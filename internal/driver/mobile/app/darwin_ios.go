@@ -28,7 +28,7 @@ static inline bool isTV(void) { return TARGET_OS_TV; }
 
 UIEdgeInsets getDevicePadding();
 bool isDark();
-void showKeyboard(int keyboardType);
+void showKeyboard(int keyboardType, char *text);
 void hideKeyboard();
 
 void showFileOpenPicker(char* mimes, char *exts);
@@ -44,6 +44,7 @@ import (
 	"sync/atomic"
 	"unsafe"
 
+	"fyne.io/fyne/v2/internal/driver/mobile/event/key"
 	"fyne.io/fyne/v2/internal/driver/mobile/event/lifecycle"
 	"fyne.io/fyne/v2/internal/driver/mobile/event/paint"
 	"fyne.io/fyne/v2/internal/driver/mobile/event/size"
@@ -177,6 +178,29 @@ func updateConfig(width, height, orientation int32) {
 		DarkMode:      bool(C.isDark()),
 	}
 	theApp.events.In() <- paint.Event{External: true}
+}
+
+// remotePress is called for each TV remote button going down or up.
+//
+// TEMPORARY: the remote is reported as key presses until game pad support replaces it.
+//
+//export remotePress
+func remotePress(code C.int, down C.int) {
+	dir := key.DirRelease
+	if down != 0 {
+		dir = key.DirPress
+	}
+	theApp.events.In() <- key.Event{Code: key.Code(code), Direction: dir}
+}
+
+// backCaptured reports if the app will handle a press of the menu / back button.
+//
+//export backCaptured
+func backCaptured() C.int {
+	if BackCaptured.Load() {
+		return 1
+	}
+	return 0
 }
 
 // touchIDs is the current active touches. The position in the array
@@ -338,7 +362,17 @@ func cStringsForFilter(filter *FileFilter) (*C.char, *C.char) {
 
 // driverShowVirtualKeyboard requests the driver to show a virtual keyboard for text input
 func driverShowVirtualKeyboard(keyboard KeyboardType) {
-	C.showKeyboard(C.int(int32(keyboard)))
+	text := C.CString(KeyboardText)
+	defer C.free(unsafe.Pointer(text))
+
+	C.showKeyboard(C.int(int32(keyboard)), text)
+}
+
+// keyboardFinished is called when a full screen keyboard (tvOS) is closed.
+//
+//export keyboardFinished
+func keyboardFinished(str *C.char) {
+	theApp.events.In() <- TextInputEvent{Text: C.GoString(str)}
 }
 
 // driverHideVirtualKeyboard requests the driver to hide any visible virtual keyboard

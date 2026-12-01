@@ -182,6 +182,7 @@ func (c *canvas) findObjectAtPositionMatching(pos fyne.Position, test func(objec
 }
 
 func (c *canvas) overlayChanged() {
+	remoteOverlayChanged(c) // TEMPORARY: see remote.go
 	c.device.handleKeyboard(c.Focused())
 	c.SetDirty()
 }
