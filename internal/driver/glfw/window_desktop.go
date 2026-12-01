@@ -117,6 +117,10 @@ type window struct {
 	shouldWidth, shouldHeight       int
 	shouldExpand                    bool
 
+	// State used to decide whether a content min-size change should grow the window.
+	fitWidth      int // last width at which the content fitted inside the window
+	minHeightHint int // minimum height currently advertised to the window manager
+
 	pending []func()
 
 	lastWalkedTime   time.Time
@@ -279,15 +283,28 @@ func (w *window) fitContent() {
 	minWidth, minHeight := w.minSizeOnScreen()
 	view := w.viewport
 	w.shouldWidth, w.shouldHeight = w.width, w.height
-	if w.width < minWidth || w.height < minHeight {
-		if w.width < minWidth {
-			w.shouldWidth = minWidth
-		}
-		if w.height < minHeight {
-			w.shouldHeight = minHeight
-		}
+	w.shouldExpand = false
+
+	growWidth := w.width < minWidth
+	growHeight := w.height < minHeight
+
+	// Avoid growing height when the window is narrower than the last width
+	// that fitted, as reflowing content can otherwise cause resize jumps.
+	suppressHeight := !w.fixedSize && growHeight && minHeight > 0 && w.width < w.fitWidth
+	if suppressHeight {
+		growHeight = false
+	}
+
+	if growWidth {
+		w.shouldWidth = minWidth
+	}
+	if growHeight {
+		w.shouldHeight = minHeight
+	}
+	if growWidth || growHeight {
 		w.shouldExpand = true // queue the resize to happen on main
 	}
+
 	if w.fixedSize {
 		if w.shouldWidth > w.requestedWidth {
 			w.requestedWidth = w.shouldWidth
@@ -297,7 +314,18 @@ func (w *window) fitContent() {
 		}
 		view.SetSizeLimits(w.requestedWidth, w.requestedHeight, w.requestedWidth, w.requestedHeight)
 	} else {
-		view.SetSizeLimits(minWidth, minHeight, glfw.DontCare, glfw.DontCare)
+		// Do not raise the minimum height when we just decided not to grow the
+		// window, otherwise the window manager may enforce it during a resize.
+		hintHeight := minHeight
+		if suppressHeight {
+			hintHeight = min(w.minHeightHint, minHeight)
+		}
+		view.SetSizeLimits(minWidth, hintHeight, glfw.DontCare, glfw.DontCare)
+		w.minHeightHint = hintHeight
+	}
+
+	if !w.fixedSize && !growWidth && w.height >= minHeight {
+		w.fitWidth = w.width
 	}
 }
 
