@@ -221,8 +221,8 @@ func (c *canvas) sizeContent(size fyne.Size) {
 	}
 
 	for _, overlay := range c.Overlays().List() {
-		overlay.Resize(areaSize)
 		overlay.Move(areaPos)
+		overlay.Resize(areaSize)
 	}
 
 	if c.padded {
