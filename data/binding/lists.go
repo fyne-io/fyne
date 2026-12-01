@@ -548,6 +548,14 @@ type boundExternalListItem[T any] struct {
 	old T
 }
 
+func (b *boundExternalListItem[T]) Set(val T) error {
+	b.lock.Lock()
+	b.old = val
+	b.lock.Unlock()
+
+	return b.doSet(val)
+}
+
 func (b *boundExternalListItem[T]) setIfChanged(val T) error {
 	b.lock.Lock()
 	if b.comparator(val, b.old) {
