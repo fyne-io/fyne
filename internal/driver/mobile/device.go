@@ -18,6 +18,7 @@ type device struct {
 var (
 	currentOrientation size.Orientation
 	currentDPI         float32
+	isTV               bool
 )
 
 // Declare conformity with Device
@@ -40,7 +41,7 @@ func (*device) Orientation() fyne.DeviceOrientation {
 }
 
 func (*device) IsMobile() bool {
-	return true
+	return !isTV
 }
 
 func (*device) IsBrowser() bool {

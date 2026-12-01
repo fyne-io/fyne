@@ -13,6 +13,7 @@ package app
 #include <stdint.h>
 #include <stdbool.h>
 #include <pthread.h>
+#include <TargetConditionals.h>
 #include <UIKit/UIDevice.h>
 #import <GLKit/GLKit.h>
 
@@ -22,6 +23,8 @@ void runApp(void);
 void makeCurrentContext(GLintptr ctx);
 void swapBuffers(GLintptr ctx);
 uint64_t threadID();
+
+static inline bool isTV(void) { return TARGET_OS_TV; }
 
 UIEdgeInsets getDevicePadding();
 bool isDark();
@@ -106,6 +109,8 @@ func setScreen(scale int) {
 	var v float32
 
 	switch {
+	case bool(C.isTV()):
+		v = tvDPI
 	case strings.HasPrefix(name, "iPhone"):
 		v = 163
 	case strings.HasPrefix(name, "iPad"):
@@ -129,15 +134,32 @@ func setScreen(scale int) {
 	screenScale = scale
 }
 
+// tvDPI is the equivalent DPI used for a TV at a scale of 1 (1080p output).
+const tvDPI = 320
+
+// Orientation values passed to updateConfig. These are the values of
+// UIInterfaceOrientation, which cannot be referenced when building for tvOS.
+const (
+	orientationPortrait           = 1
+	orientationPortraitUpsideDown = 2
+	orientationLandscapeLeft      = 3
+	orientationLandscapeRight     = 4
+	// orientationFixedLandscape is sent by tvOS, where the screen cannot rotate
+	// and the size is already reported in landscape.
+	orientationFixedLandscape = -1
+)
+
 //export updateConfig
 func updateConfig(width, height, orientation int32) {
 	o := size.OrientationUnknown
 	switch orientation {
-	case C.UIDeviceOrientationPortrait, C.UIDeviceOrientationPortraitUpsideDown:
+	case orientationPortrait, orientationPortraitUpsideDown:
 		o = size.OrientationPortrait
-	case C.UIDeviceOrientationLandscapeLeft, C.UIDeviceOrientationLandscapeRight:
+	case orientationLandscapeLeft, orientationLandscapeRight:
 		o = size.OrientationLandscape
 		width, height = height, width
+	case orientationFixedLandscape:
+		o = size.OrientationLandscape
 	}
 	insets := C.getDevicePadding()
 

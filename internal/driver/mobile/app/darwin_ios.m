@@ -38,6 +38,19 @@ static BOOL usesSceneLifecycle(void) {
 	return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"UIApplicationSceneManifest"] != nil;
 }
 
+// currentOrientation reports the interface orientation to pass to updateConfig.
+// The values match UIInterfaceOrientation, except on tvOS where there is no
+// orientation and we report ORIENTATION_FIXED_LANDSCAPE instead.
+#define ORIENTATION_FIXED_LANDSCAPE -1
+
+static int currentOrientation(void) {
+#if TARGET_OS_TV
+	return ORIENTATION_FIXED_LANDSCAPE;
+#else
+	return (int)[[UIApplication sharedApplication] statusBarOrientation];
+#endif
+}
+
 @implementation GoAppAppDelegate
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     int scale = 1;
@@ -63,14 +76,21 @@ static BOOL usesSceneLifecycle(void) {
 // showWindow installs the Fyne view controller into window and makes it visible.
 // It is shared by the classic and scene based start up paths.
 - (void)showWindow:(UIWindow *)window {
+	if (self.controller == nil) {
+		self.controller = [[GoAppAppController alloc] initWithNibName:nil bundle:nil];
+	} else {
+		// A scene can connect after the classic start up made a window (tvOS does this
+		// without a scene manifest). There must only be one controller drawing, so move it.
+		self.window.rootViewController = nil;
+		self.window.hidden = YES;
+	}
 	self.window = window;
-	self.controller = [[GoAppAppController alloc] initWithNibName:nil bundle:nil];
 	self.window.rootViewController = self.controller;
 	[self.window makeKeyAndVisible];
 
     // update insets once key window is set
     CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
+	int orientation = currentOrientation();
 	updateConfig((int)size.width, (int)size.height, orientation);
 }
 
@@ -104,6 +124,7 @@ static BOOL usesSceneLifecycle(void) {
 	lifecycleMemoryWarning();
 }
 
+#if !TARGET_OS_TV
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray <NSURL *>*)urls {
     if ([urls count] == 0) {
         return;
@@ -122,6 +143,7 @@ static BOOL usesSceneLifecycle(void) {
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
     filePickerReturned("", NULL);
 }
+#endif
 
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
        willPresentNotification:(UNNotification *)notification
@@ -172,15 +194,19 @@ static BOOL usesSceneLifecycle(void) {
 	[super viewWillAppear:animated];
 	self.paused = YES;
 
+#if !TARGET_OS_TV
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillShow:) name:UIKeyboardWillShowNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillHide:) name:UIKeyboardWillHideNotification object:nil];
+#endif
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
 
+#if !TARGET_OS_TV
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIKeyboardWillShowNotification object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIKeyboardWillHideNotification object:nil];
+#endif
 }
 
 - (void)viewDidLoad {
@@ -193,7 +219,9 @@ static BOOL usesSceneLifecycle(void) {
 	[self.view addSubview:self.inputView];
 	self.glview = (GLKView*)self.view;
 	self.glview.drawableDepthFormat = GLKViewDrawableDepthFormat24;
+#if !TARGET_OS_TV
 	self.glview.multipleTouchEnabled = true; // TODO expose setting to user.
+#endif
 	self.glview.context = self.context;
 	self.glview.userInteractionEnabled = YES;
 	//self.glview.enableSetNeedsDisplay = YES; // only invoked once
@@ -210,7 +238,7 @@ static BOOL usesSceneLifecycle(void) {
 	setScreen(scale);
 
 	CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
+	int orientation = currentOrientation();
 	updateConfig((int)size.width, (int)size.height, orientation);
 
     self.glview.enableSetNeedsDisplay = NO;
@@ -222,7 +250,7 @@ static BOOL usesSceneLifecycle(void) {
 	[coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> context) {
 		// TODO(crawshaw): come up with a plan to handle animations.
 	} completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
-		UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
+		int orientation = currentOrientation();
 		CGSize size = [UIScreen mainScreen].nativeBounds.size;
 		updateConfig((int)size.width, (int)size.height, orientation);
 	}];
@@ -269,17 +297,19 @@ static void sendTouches(int change, NSSet* touches) {
 - (void) traitCollectionDidChange: (UITraitCollection *) previousTraitCollection {
     [super traitCollectionDidChange: previousTraitCollection];
 
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
+	int orientation = currentOrientation();
 	CGSize size = [UIScreen mainScreen].nativeBounds.size;
 	updateConfig((int)size.width, (int)size.height, orientation);
 }
 
+#if !TARGET_OS_TV
+// tvOS presents its keyboard full screen, so there is no keyboard frame to avoid.
 - (void)keyboardWillShow:(NSNotification *)note {
     CGSize keyboardSize = [[[note userInfo] objectForKey:UIKeyboardFrameEndUserInfoKey] CGRectValue].size;
     keyboardHeight = keyboardSize.height;
 
     CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
+	int orientation = currentOrientation();
 	updateConfig((int)size.width, (int)size.height, orientation);
 }
 
@@ -287,9 +317,10 @@ static void sendTouches(int change, NSSet* touches) {
     keyboardHeight = 0;
 
     CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
+	int orientation = currentOrientation();
 	updateConfig((int)size.width, (int)size.height, orientation);
 }
+#endif
 
 @end
 
@@ -450,6 +481,23 @@ NSMutableArray *docTypesForMimeExts(char *mimes, char *exts) {
     return docTypes;
 }
 
+#if TARGET_OS_TV
+// There is no document picker (or user visible file system) on tvOS,
+// so we report every request as cancelled.
+static void filePickerUnavailable(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        filePickerReturned("", NULL);
+    });
+}
+
+void showFileOpenPicker(char* mimes, char *exts) {
+    filePickerUnavailable();
+}
+
+void showFileSavePicker(char* mimes, char *exts) {
+    filePickerUnavailable();
+}
+#else
 void showFileOpenPicker(char* mimes, char *exts) {
     GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
 
@@ -484,6 +532,7 @@ void showFileSavePicker(char* mimes, char *exts) {
         [appDelegate.controller presentViewController:documentPicker animated:YES completion:nil];
     });
 }
+#endif
 
 void closeFileResource(void* urlPtr) {
     if (urlPtr == NULL) {
