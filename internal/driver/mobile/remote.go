@@ -56,7 +56,7 @@ func (d *driver) remoteKeyDown(c *canvas, name fyne.KeyName) bool {
 		} else {
 			c.FocusNext()
 		}
-		return true
+		return focused == nil || c.Focused() != focused
 	}
 	return false
 }
