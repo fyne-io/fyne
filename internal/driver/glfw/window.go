@@ -268,7 +268,11 @@ func (*window) Clipboard() fyne.Clipboard {
 }
 
 func (w *window) Content() fyne.CanvasObject {
-	return w.appContent
+	if w.appContent != nil {
+		return w.appContent
+	}
+	// A window that never had content set keeps the canvas fallback.
+	return w.canvas.Content()
 }
 
 func (w *window) SetContent(content fyne.CanvasObject) {
