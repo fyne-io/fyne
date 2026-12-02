@@ -87,6 +87,10 @@ type window struct {
 	maximized        bool
 	hasFocus         bool
 	tiledEdges       int
+	tiledWidth       int
+	tiledHeight      int
+	floatingWidth    int
+	floatingHeight   int
 	created          bool
 	decorate         bool
 	closing          bool
@@ -416,6 +420,22 @@ func (w *window) resized(_ *glfw.Window, width, height int) {
 	w.queueResize(width, height)
 }
 
+// trackFloatingSize remembers the last size the window had while it was free
+// to resize, so it can be restored when the compositor un-tiles it. GLFW
+// updates the tiled state before it emits the size callback, so a configure
+// that tiles the window is not mistaken for a floating size.
+func (w *window) trackFloatingSize() {
+	if w.maximized || w.fullScreen {
+		return
+	}
+	if w.viewport != nil && w.viewport.TiledEdges() != 0 {
+		return
+	}
+	if w.width > 0 && w.height > 0 {
+		w.floatingWidth, w.floatingHeight = w.width, w.height
+	}
+}
+
 func (w *window) maximizedChanged(_ *glfw.Window, maximized bool) {
 	w.maximized = maximized
 	w.refreshDecorations()
@@ -433,6 +453,7 @@ func (w *window) queueResize(width, height int) {
 		w.width = scale.ToScreenCoordinate(w.canvas, canvasSize.Width)
 		w.height = scale.ToScreenCoordinate(w.canvas, canvasSize.Height)
 	}
+	w.trackFloatingSize()
 
 	if !w.visible {
 		w.canvas.Resize(canvasSize)
@@ -1052,11 +1073,46 @@ func (w *window) refreshWindowState() {
 	if tiled == w.tiledEdges {
 		return
 	}
-	w.tiledEdges = tiled
+	if w.tiledStateChanged(tiled) {
+		w.restoreFloatingSize()
+	}
 	w.refreshDecorations()
 	if w.onStateChanged != nil {
 		w.onStateChanged()
 	}
+}
+
+// tiledStateChanged records a change of the compositor tiled state. Leaving a
+// tiled edge is special: the compositor sends a 0x0 configure and lets the
+// client choose the size, so there is no size callback to restore the window.
+// It returns true when the caller must restore the floating size; false when
+// the compositor already chose a size, and when the window is now maximized or
+// full screen, because those states own the geometry.
+func (w *window) tiledStateChanged(tiled int) bool {
+	wasTiled := w.tiledEdges != 0
+	w.tiledEdges = tiled
+
+	if tiled != 0 {
+		// The configure that tiled the window has already applied its size.
+		w.tiledWidth, w.tiledHeight = w.width, w.height
+		return false
+	}
+	if !wasTiled || w.maximized || w.fullScreen {
+		return false
+	}
+	if w.width != w.tiledWidth || w.height != w.tiledHeight {
+		// The compositor restored a size in the configure, nothing to do.
+		return false
+	}
+	return w.floatingWidth > 0 && w.floatingHeight > 0
+}
+
+// restoreFloatingSize asks the compositor for the size the window had before it
+// was tiled. Setting the surface size does not emit a resize callback on
+// Wayland, so processResized applies the new size to the canvas as well.
+func (w *window) restoreFloatingSize() {
+	w.viewport.SetSize(w.floatingWidth, w.floatingHeight)
+	w.processResized(w.floatingWidth, w.floatingHeight)
 }
 
 // TiledEdges returns the edges the window is tiled against, or 0 when floating.

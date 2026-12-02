@@ -345,6 +345,7 @@ func (w *window) processResized(width, height int) {
 		w.width = scale.ToScreenCoordinate(w.canvas, canvasSize.Width)
 		w.height = scale.ToScreenCoordinate(w.canvas, canvasSize.Height)
 	}
+	w.trackFloatingSize()
 
 	if !w.visible { // don't redraw if hidden
 		w.canvas.Resize(canvasSize)
