@@ -234,12 +234,12 @@ func (w *window) decoratedTitleBar() (fyne.CanvasObject, *canvas.Rectangle) {
 	return container.NewStack(background, bar), background
 }
 
-// titleBarColor returns the colour of the title bar for the focus state. GTK
-// gives the bar a shade of its own while the window is focused and lets it fall
-// back to the window background when the window steps back. Fyne has no window
-// header colour, so this uses the chrome surface of menus and popups.
+// titleBarColor returns the colour of the title bar for the focus state. The
+// bar follows the window background while the window is focused and steps back
+// to the chrome surface of menus and popups when it is not. Fyne has no window
+// header colour, so the inactive shade comes from that surface.
 func titleBarColor(focused bool) color.Color {
-	if !focused {
+	if focused {
 		return theme.Color(theme.ColorNameBackground)
 	}
 	return theme.Color(theme.ColorNameMenuBackground)

@@ -202,6 +202,14 @@ func TestDecoratedWindowFollowsFocus(t *testing.T) {
 	if focused == inactive {
 		t.Fatal("the title bar has the same colour focused and unfocused")
 	}
+	// A focused window keeps the title bar on the window background; the chrome
+	// surface only marks an inactive window.
+	if want := theme.Color(theme.ColorNameBackground); focused != want {
+		t.Fatalf("focused: title bar colour %v, want the window background %v", focused, want)
+	}
+	if want := theme.Color(theme.ColorNameMenuBackground); inactive != want {
+		t.Fatalf("unfocused: title bar colour %v, want the menu background %v", inactive, want)
+	}
 	if d.titleBarBackground.FillColor != focused {
 		t.Fatalf("focused: title bar %v, want %v", d.titleBarBackground.FillColor, focused)
 	}
