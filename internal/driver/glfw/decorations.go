@@ -1,3 +1,5 @@
+//go:build !wasm && !test_web_driver
+
 package glfw
 
 import (
@@ -15,9 +17,10 @@ import (
 
 // Decoration metrics for the vanilla client-side decorations.
 const (
-	decorationMargin     = 14
-	decorationRadius     = 12
-	decorationButtonSize = 30
+	decorationMargin         = 14
+	decorationRadius         = 12
+	decorationButtonSize     = 30
+	decorationButtonIconSize = 16
 	// decorationTitleMinWidth keeps a narrow window from squeezing the title
 	// down to nothing; past that width the text is truncated with an ellipsis.
 	decorationTitleMinWidth = 140
@@ -66,6 +69,17 @@ func (w *window) refreshDecorations() {
 	if w.decorations != nil {
 		w.decorations.Refresh()
 	}
+}
+
+// decoratedBody returns the visible part of the window, in canvas coordinates,
+// and the radius of its corners. The canvas uses it to keep the overlays out of
+// the transparent shadow margin.
+func (w *window) decoratedBody() (fyne.Position, fyne.Size, float32, bool) {
+	if w.decorations == nil {
+		return fyne.Position{}, fyne.Size{}, 0, false
+	}
+	pos, area, radius := w.decorations.opaqueArea()
+	return pos, area, radius, true
 }
 
 func newDecoratedWindow(w *window, content fyne.CanvasObject) *decoratedWindow {
@@ -119,7 +133,7 @@ func (d *decoratedWindow) opaqueArea() (fyne.Position, fyne.Size, float32) {
 		radius = decorationRadius
 	}
 	return fyne.NewPos(margin, margin),
-		fyne.NewSize(fyne.Max(d.size.Width-2*margin, 0), fyne.Max(d.size.Height-2*margin, 0)),
+		fyne.NewSize(max(d.size.Width-2*margin, 0), max(d.size.Height-2*margin, 0)),
 		radius
 }
 
@@ -209,7 +223,7 @@ func (r *decoratedWindowRenderer) Objects() []fyne.CanvasObject {
 	return []fyne.CanvasObject{r.d.shadow, r.d.background, r.d.body, r.d.overlay}
 }
 
-func (r *decoratedWindowRenderer) Destroy() {}
+func (*decoratedWindowRenderer) Destroy() {}
 
 // decoratedTitleBar builds the vanilla header bar: title on the left, window
 // buttons on the right, and a drag area behind them. It also returns the
@@ -253,7 +267,7 @@ type decoratedTitleBarLayout struct{}
 
 func (decoratedTitleBarLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 	buttons := objects[2].MinSize()
-	height := fyne.Max(buttons.Height, theme.TextSize()+theme.Padding())
+	height := max(buttons.Height, theme.TextSize()+theme.Padding())
 	return fyne.NewSize(buttons.Width+decorationTitleMinWidth, height)
 }
 
@@ -264,12 +278,12 @@ func (decoratedTitleBarLayout) Layout(objects []fyne.CanvasObject, size fyne.Siz
 	buttons.Resize(fyne.NewSize(buttonsSize.Width, size.Height))
 	buttons.Move(fyne.NewPos(size.Width-buttonsSize.Width, 0))
 
-	dragWidth := fyne.Max(size.Width-buttonsSize.Width, 0)
+	dragWidth := max(size.Width-buttonsSize.Width, 0)
 	drag.Resize(fyne.NewSize(dragWidth, size.Height))
 	drag.Move(fyne.NewPos(0, 0))
 
 	padding := theme.Padding()
-	title.Resize(fyne.NewSize(fyne.Max(dragWidth-2*padding, 0), size.Height))
+	title.Resize(fyne.NewSize(max(dragWidth-2*padding, 0), size.Height))
 	title.Move(fyne.NewPos(padding, 0))
 }
 
@@ -286,8 +300,8 @@ type decoratedButtonWidget struct {
 	background *canvas.Rectangle
 }
 
-func decoratedButton(icon fyne.Resource, close bool, action func()) *decoratedButtonWidget {
-	b := &decoratedButtonWidget{icon: icon, close: close, action: action}
+func decoratedButton(icon fyne.Resource, isClose bool, action func()) *decoratedButtonWidget {
+	b := &decoratedButtonWidget{icon: icon, close: isClose, action: action}
 	b.ExtendBaseWidget(b)
 	return b
 }
@@ -309,7 +323,7 @@ func (b *decoratedButtonWidget) MouseIn(*desktop.MouseEvent) {
 	b.Refresh()
 }
 
-func (b *decoratedButtonWidget) MouseMoved(*desktop.MouseEvent) {}
+func (*decoratedButtonWidget) MouseMoved(*desktop.MouseEvent) {}
 
 func (b *decoratedButtonWidget) MouseOut() {
 	b.hover = false
@@ -331,12 +345,12 @@ func (r *decoratedButtonRenderer) Layout(size fyne.Size) {
 	r.background.Move(fyne.NewPos((size.Width-side)/2, (size.Height-side)/2))
 	r.background.CornerRadius = side / 2
 
-	iconSize := fyne.NewSize(16, 16)
+	iconSize := fyne.NewSize(decorationButtonIconSize, decorationButtonIconSize)
 	r.icon.Resize(iconSize)
 	r.icon.Move(fyne.NewPos((size.Width-iconSize.Width)/2, (size.Height-iconSize.Height)/2))
 }
 
-func (r *decoratedButtonRenderer) MinSize() fyne.Size {
+func (*decoratedButtonRenderer) MinSize() fyne.Size {
 	return fyne.NewSize(decorationButtonSize, decorationButtonSize)
 }
 
@@ -357,7 +371,7 @@ func (r *decoratedButtonRenderer) Objects() []fyne.CanvasObject {
 	return []fyne.CanvasObject{r.background, r.icon}
 }
 
-func (r *decoratedButtonRenderer) Destroy() {}
+func (*decoratedButtonRenderer) Destroy() {}
 
 // --- drag and resize areas ---------------------------------------------------
 
@@ -374,7 +388,7 @@ func decoratedDragArea(move, maximize func()) *decoratedDragWidget {
 	return d
 }
 
-func (d *decoratedDragWidget) CreateRenderer() fyne.WidgetRenderer {
+func (*decoratedDragWidget) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(canvas.NewRectangle(color.Transparent))
 }
 
@@ -384,7 +398,7 @@ func (d *decoratedDragWidget) MouseDown(*desktop.MouseEvent) {
 	}
 }
 
-func (d *decoratedDragWidget) MouseUp(*desktop.MouseEvent) {}
+func (*decoratedDragWidget) MouseUp(*desktop.MouseEvent) {}
 
 func (d *decoratedDragWidget) DoubleTapped(*fyne.PointEvent) {
 	if d.maximize != nil {
@@ -392,7 +406,7 @@ func (d *decoratedDragWidget) DoubleTapped(*fyne.PointEvent) {
 	}
 }
 
-func (d *decoratedDragWidget) Cursor() desktop.Cursor {
+func (*decoratedDragWidget) Cursor() desktop.Cursor {
 	return desktop.DefaultCursor
 }
 
@@ -403,7 +417,7 @@ type decoratedEdgeWidget struct {
 	edge   int
 }
 
-func (e *decoratedEdgeWidget) CreateRenderer() fyne.WidgetRenderer {
+func (*decoratedEdgeWidget) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(canvas.NewRectangle(color.Transparent))
 }
 
@@ -411,7 +425,7 @@ func (e *decoratedEdgeWidget) MouseDown(*desktop.MouseEvent) {
 	e.window.RequestWindowResize(e.edge)
 }
 
-func (e *decoratedEdgeWidget) MouseUp(*desktop.MouseEvent) {}
+func (*decoratedEdgeWidget) MouseUp(*desktop.MouseEvent) {}
 
 func (e *decoratedEdgeWidget) Cursor() desktop.Cursor {
 	switch e.edge {
@@ -428,6 +442,19 @@ func (e *decoratedEdgeWidget) Cursor() desktop.Cursor {
 
 type decoratedEdgeLayout struct{}
 
+// Object indices of the resize zones, in the order decoratedResizeOverlay adds
+// them: four edges followed by the four corners.
+const (
+	edgeTopObject = iota
+	edgeBottomObject
+	edgeLeftObject
+	edgeRightObject
+	edgeTopLeftObject
+	edgeTopRightObject
+	edgeBottomLeftObject
+	edgeBottomRightObject
+)
+
 func (decoratedEdgeLayout) MinSize([]fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(0, 0)
 }
@@ -437,22 +464,22 @@ func (decoratedEdgeLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	const corner float32 = 12
 
 	w, h := size.Width, size.Height
-	objects[0].Move(fyne.NewPos(corner, 0))
-	objects[0].Resize(fyne.NewSize(w-2*corner, thickness))
-	objects[1].Move(fyne.NewPos(corner, h-thickness))
-	objects[1].Resize(fyne.NewSize(w-2*corner, thickness))
-	objects[2].Move(fyne.NewPos(0, corner))
-	objects[2].Resize(fyne.NewSize(thickness, h-2*corner))
-	objects[3].Move(fyne.NewPos(w-thickness, corner))
-	objects[3].Resize(fyne.NewSize(thickness, h-2*corner))
-	objects[4].Move(fyne.NewPos(0, 0))
-	objects[4].Resize(fyne.NewSize(corner, corner))
-	objects[5].Move(fyne.NewPos(w-corner, 0))
-	objects[5].Resize(fyne.NewSize(corner, corner))
-	objects[6].Move(fyne.NewPos(0, h-corner))
-	objects[6].Resize(fyne.NewSize(corner, corner))
-	objects[7].Move(fyne.NewPos(w-corner, h-corner))
-	objects[7].Resize(fyne.NewSize(corner, corner))
+	objects[edgeTopObject].Move(fyne.NewPos(corner, 0))
+	objects[edgeTopObject].Resize(fyne.NewSize(w-2*corner, thickness))
+	objects[edgeBottomObject].Move(fyne.NewPos(corner, h-thickness))
+	objects[edgeBottomObject].Resize(fyne.NewSize(w-2*corner, thickness))
+	objects[edgeLeftObject].Move(fyne.NewPos(0, corner))
+	objects[edgeLeftObject].Resize(fyne.NewSize(thickness, h-2*corner))
+	objects[edgeRightObject].Move(fyne.NewPos(w-thickness, corner))
+	objects[edgeRightObject].Resize(fyne.NewSize(thickness, h-2*corner))
+	objects[edgeTopLeftObject].Move(fyne.NewPos(0, 0))
+	objects[edgeTopLeftObject].Resize(fyne.NewSize(corner, corner))
+	objects[edgeTopRightObject].Move(fyne.NewPos(w-corner, 0))
+	objects[edgeTopRightObject].Resize(fyne.NewSize(corner, corner))
+	objects[edgeBottomLeftObject].Move(fyne.NewPos(0, h-corner))
+	objects[edgeBottomLeftObject].Resize(fyne.NewSize(corner, corner))
+	objects[edgeBottomRightObject].Move(fyne.NewPos(w-corner, h-corner))
+	objects[edgeBottomRightObject].Resize(fyne.NewSize(corner, corner))
 }
 
 func decoratedResizeOverlay(w *window) fyne.CanvasObject {
@@ -527,7 +554,7 @@ func (r *decoratedBackgroundRenderer) Layout(size fyne.Size) {
 	r.rect.Resize(size)
 }
 
-func (r *decoratedBackgroundRenderer) MinSize() fyne.Size {
+func (*decoratedBackgroundRenderer) MinSize() fyne.Size {
 	return fyne.NewSize(0, 0)
 }
 
@@ -541,7 +568,7 @@ func (r *decoratedBackgroundRenderer) Objects() []fyne.CanvasObject {
 	return []fyne.CanvasObject{r.rect}
 }
 
-func (r *decoratedBackgroundRenderer) Destroy() {}
+func (*decoratedBackgroundRenderer) Destroy() {}
 
 type decoratedShadowWidget struct {
 	widget.BaseWidget
@@ -568,7 +595,7 @@ func (s *decoratedShadowWidget) CreateRenderer() fyne.WidgetRenderer {
 		// nothing at the outer edge, like the GTK / Adwaita window shadow.
 		ratio := float64(i) / float64(layers)
 		alpha := uint8(1 + 5*ratio*ratio)
-		rects = append(rects, canvas.NewRectangle(color.NRGBA{R: 0x00, G: 0x00, B: 0x00, A: alpha}))
+		rects = append(rects, canvas.NewRectangle(color.NRGBA{A: alpha}))
 	}
 	return &decoratedShadowRenderer{owner: s, rects: rects, margin: s.margin, radius: s.radius}
 }
@@ -599,7 +626,7 @@ func (r *decoratedShadowRenderer) Layout(size fyne.Size) {
 	}
 }
 
-func (r *decoratedShadowRenderer) MinSize() fyne.Size {
+func (*decoratedShadowRenderer) MinSize() fyne.Size {
 	return fyne.NewSize(0, 0)
 }
 
@@ -625,4 +652,4 @@ func (r *decoratedShadowRenderer) Objects() []fyne.CanvasObject {
 	return objects
 }
 
-func (r *decoratedShadowRenderer) Destroy() {}
+func (*decoratedShadowRenderer) Destroy() {}

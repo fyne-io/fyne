@@ -15,6 +15,7 @@ import (
 	"fyne.io/fyne/v2/internal/cache"
 	"fyne.io/fyne/v2/internal/painter/gl"
 	"fyne.io/fyne/v2/internal/scale"
+	"fyne.io/fyne/v2/widget"
 
 	"github.com/fyne-io/glfw-js"
 )
@@ -47,19 +48,21 @@ const (
 var _ fyne.Window = (*window)(nil)
 
 type window struct {
-	viewport  *glfw.Window
-	frame     presentGate
-	created   bool
-	decorate  bool
-	closing   bool
-	fixedSize bool
+	viewport   *glfw.Window
+	frame      presentGate
+	created    bool
+	decorate   bool
+	appContent fyne.CanvasObject
+	closing    bool
+	fixedSize  bool
 
-	cursor   desktop.Cursor
-	canvas   *glCanvas
-	driver   *gLDriver
-	title    string
-	icon     fyne.Resource
-	mainmenu *fyne.MainMenu
+	cursor     desktop.Cursor
+	canvas     *glCanvas
+	driver     *gLDriver
+	title      string
+	icon       fyne.Resource
+	mainmenu   *fyne.MainMenu
+	titleLabel *widget.Label
 
 	master                          bool
 	fullScreen, fullScreenSecondary bool

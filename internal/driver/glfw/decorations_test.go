@@ -1,8 +1,11 @@
+//go:build !wasm && !test_web_driver
+
 package glfw
 
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -17,6 +20,20 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
+
+// darkTestTheme forces the dark variant of the default theme. The tests check
+// the decoration colours, so they must not depend on the user preference.
+type darkTestTheme struct {
+	fyne.Theme
+}
+
+func (darkTestTheme) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
+	return theme.DefaultTheme().Color(name, theme.VariantDark)
+}
+
+func setDarkTestTheme(app fyne.App) {
+	app.Settings().SetTheme(darkTestTheme{theme.DefaultTheme()})
+}
 
 // buildFakeAppContent mimics the real application layout: a toolbar with a
 // separator on top, a scrollable body and a status bar.
@@ -41,7 +58,7 @@ func buildFakeAppContent() fyne.CanvasObject {
 func TestDecoratedWindowCoversContent(t *testing.T) {
 	app := test.NewApp()
 	defer test.NewApp()
-	app.Settings().SetTheme(theme.DarkTheme())
+	setDarkTestTheme(app)
 
 	w := &window{title: "Fyne-Enki"}
 	d := newDecoratedWindow(w, buildFakeAppContent())
@@ -86,7 +103,7 @@ func TestDecoratedWindowCoversContent(t *testing.T) {
 func TestDecoratedWindowFlatCoversAll(t *testing.T) {
 	app := test.NewApp()
 	defer test.NewApp()
-	app.Settings().SetTheme(theme.DarkTheme())
+	setDarkTestTheme(app)
 
 	w := &window{title: "Fyne-Enki"}
 	d := newDecoratedWindow(w, buildFakeAppContent())
@@ -126,7 +143,7 @@ func TestDecoratedWindowFlatCoversAll(t *testing.T) {
 func TestDecoratedWindowFollowsState(t *testing.T) {
 	app := test.NewApp()
 	defer test.NewApp()
-	app.Settings().SetTheme(theme.DarkTheme())
+	setDarkTestTheme(app)
 
 	w := &window{title: "Fyne-Enki"}
 	d := newDecoratedWindow(w, buildFakeAppContent())
@@ -187,7 +204,7 @@ func TestDecoratedWindowFollowsState(t *testing.T) {
 func TestDecoratedWindowFollowsFocus(t *testing.T) {
 	app := test.NewApp()
 	defer test.NewApp()
-	app.Settings().SetTheme(theme.DarkTheme())
+	setDarkTestTheme(app)
 
 	w := &window{title: "Fyne-Enki", hasFocus: true}
 	d := newDecoratedWindow(w, buildFakeAppContent())
@@ -275,7 +292,7 @@ func (p *recordingPainter) PaintOpaque(pos fyne.Position, size fyne.Size, radius
 func TestDecoratedCanvasKeepsBodyOpaque(t *testing.T) {
 	app := test.NewApp()
 	defer test.NewApp()
-	app.Settings().SetTheme(theme.DarkTheme())
+	setDarkTestTheme(app)
 
 	w := &window{title: "Fyne-Enki"}
 	d := newDecoratedWindow(w, buildFakeAppContent())

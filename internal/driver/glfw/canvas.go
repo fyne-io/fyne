@@ -299,11 +299,10 @@ func (c *glCanvas) paint(size fyne.Size) {
 // decorations, in canvas coordinates, with the radius of its corners.
 func (c *glCanvas) decoratedBody() (fyne.Position, fyne.Size, float32, bool) {
 	w, ok := c.context.(*window)
-	if !ok || w.decorations == nil {
+	if !ok {
 		return fyne.Position{}, fyne.Size{}, 0, false
 	}
-	pos, area, radius := w.decorations.opaqueArea()
-	return pos, area, radius, true
+	return w.decoratedBody()
 }
 
 // paintOverlays draws the overlay trees, such as dialogs and popups. For a
