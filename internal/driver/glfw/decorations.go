@@ -234,7 +234,7 @@ func (w *window) decoratedTitleBar() (fyne.CanvasObject, *canvas.Rectangle) {
 	title.Truncation = fyne.TextTruncateEllipsis
 	w.titleLabel = title
 
-	closeButton := decoratedButton(theme.WindowCloseIcon(), true, w.Close)
+	closeButton := decoratedButton(theme.WindowCloseIcon(), true, w.processClosed)
 	minimizeButton := decoratedButton(theme.WindowMinimizeIcon(), false, w.RequestWindowMinimize)
 	maximizeButton := decoratedButton(theme.WindowMaximizeIcon(), false, w.RequestWindowMaximize)
 
