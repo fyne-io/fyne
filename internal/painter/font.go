@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/go-text/render"
@@ -46,7 +47,10 @@ var (
 	loaded       bool
 )
 
-var shaper = &shaping.HarfbuzzShaper{}
+var (
+	shaper              = &shaping.HarfbuzzShaper{}
+	fontCacheGeneration atomic.Uint64
+)
 
 func loadMap() {
 	loaded = true
@@ -191,6 +195,7 @@ func CachedFontFace(style fyne.TextStyle, source fyne.Resource, o fyne.CanvasObj
 
 // ClearFontCache is used to remove cached fonts in the case that we wish to re-load Font faces
 func ClearFontCache() {
+	fontCacheGeneration.Add(1)
 	fontCache.Clear()
 	fontCustomCache.Clear()
 	parsedFonts.Clear()
