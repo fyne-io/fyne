@@ -372,6 +372,15 @@ func (c *Canvas) WalkTrees(
 	beforeChildren func(*RenderCacheNode, fyne.Position),
 	afterChildren func(*RenderCacheNode, fyne.Position),
 ) {
+	c.WalkContentTrees(beforeChildren, afterChildren)
+	c.WalkOverlayTrees(beforeChildren, afterChildren)
+}
+
+// WalkContentTrees walks over the content, the window head and the menu trees.
+func (c *Canvas) WalkContentTrees(
+	beforeChildren func(*RenderCacheNode, fyne.Position),
+	afterChildren func(*RenderCacheNode, fyne.Position),
+) {
 	c.walkTree(c.contentTree, beforeChildren, afterChildren)
 	if c.mWindowHeadTree != nil && c.mWindowHeadTree.root.obj != nil {
 		c.walkTree(c.mWindowHeadTree, beforeChildren, afterChildren)
@@ -379,6 +388,14 @@ func (c *Canvas) WalkTrees(
 	if c.menuTree != nil && c.menuTree.root.obj != nil {
 		c.walkTree(c.menuTree, beforeChildren, afterChildren)
 	}
+}
+
+// WalkOverlayTrees walks over the trees of the overlays, such as dialogs and
+// popups.
+func (c *Canvas) WalkOverlayTrees(
+	beforeChildren func(*RenderCacheNode, fyne.Position),
+	afterChildren func(*RenderCacheNode, fyne.Position),
+) {
 	for _, tree := range c.overlays.renderCaches {
 		if tree != nil {
 			c.walkTree(tree, beforeChildren, afterChildren)

@@ -4,6 +4,8 @@ package gl
 import (
 	"fmt"
 	"image"
+	"image/color"
+	"os"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -27,6 +29,17 @@ type Painter interface {
 	MaxTextureSize() int
 	// Paint a single fyne.CanvasObject but not its children.
 	Paint(fyne.CanvasObject, fyne.Position, fyne.Size, *internal.ClipItem)
+	// PaintOpaque marks the area, rounded by radius, as fully opaque without
+	// changing its colour. Client-side decorated windows draw a shadow in a
+	// transparent margin, and the window body must not become translucent when
+	// something translucent (a modal backdrop, a highlight) is painted on it.
+	PaintOpaque(fyne.Position, fyne.Size, float32)
+	// StartRoundedClip clips the following paints to the rounded area, and
+	// reports whether it could: the caller falls back to a rectangular clip
+	// when it cannot.
+	StartRoundedClip(fyne.Position, fyne.Size, float32) bool
+	// StopRoundedClip ends the clip started by StartRoundedClip.
+	StopRoundedClip()
 	// SetFrameBufferScale tells us when we have more than 1 framebuffer pixel for each output pixel
 	SetFrameBufferScale(float32)
 	// SetOutputSize is used to change the resolution of our output viewport
@@ -46,6 +59,7 @@ func NewPainter(c fyne.Canvas, ctx driver.WithContext) Painter {
 }
 
 type painter struct {
+	blend               blendMode // how the next oblong draw blends
 	atlas               paint.GlyphAtlas
 	atlasTex            Texture
 	atlasTexValid       bool       // whether atlasTex has been allocated
@@ -60,7 +74,8 @@ type painter struct {
 	imageSizes          map[*canvas.Image]image.Point // pixel size each image texture was uploaded at
 	linePending         []float32                     // queued line vertices, lineVertexFloats each
 	maxTextureSize      int
-	pixScale            float32 // pre-calculate scale*texScale for each draw
+	opaqueRect          *canvas.Rectangle // reused by PaintOpaque
+	pixScale            float32           // pre-calculate scale*texScale for each draw
 	programs            *programs
 	quadScratch         []paint.GlyphQuad       // one string's glyph quads, reused
 	shaderPrograms      map[string]*shaderState // lazily compiled programs for user shaders, keyed by Shader.Name
@@ -74,6 +89,33 @@ type painter struct {
 // Declare conformity to Painter interface
 var _ Painter = (*painter)(nil)
 
+// blendMode selects how a draw combines with what is already in the
+// framebuffer. Most draws blend normally; the two others are used by the
+// window decoration passes, which must not change the colour they cover.
+type blendMode int
+
+const (
+	// blendNormal draws the object onto the framebuffer.
+	blendNormal blendMode = iota
+	// blendAdditive adds both channels: a black fill saturates the alpha only.
+	blendAdditive
+	// blendStencil draws nothing, the stencil buffer is written anyway.
+	blendStencil
+)
+
+// stencilClipper is implemented by the contexts whose framebuffer has a stencil
+// buffer, which the GL core one does. Others fall back to a rectangular clip.
+type stencilClipper interface {
+	// HasStencil reports whether a stencil buffer is available.
+	HasStencil() bool
+	// StencilWrite prepares the stencil buffer to receive a clip shape at ref.
+	StencilWrite(ref int32)
+	// StencilTest starts clipping the following draws to the marked shape.
+	StencilTest()
+	// StencilOff stops clipping with the stencil buffer.
+	StencilOff()
+}
+
 func (p *painter) Clear() {
 	if glDebug {
 		p.startFrame()
@@ -81,8 +123,12 @@ func (p *painter) Clear() {
 	// Anything still queued belongs to a frame that is about to be wiped.
 	p.glyphPending = p.glyphPending[:0]
 	p.linePending = p.linePending[:0]
-	r, g, b, a := theme.Color(theme.ColorNameBackground).RGBA()
-	p.ctx.ClearColor(float32(r)/max16bit, float32(g)/max16bit, float32(b)/max16bit, float32(a)/max16bit)
+	if os.Getenv("FYNE_TRANSPARENT") != "" {
+		p.ctx.ClearColor(0, 0, 0, 0)
+	} else {
+		r, g, b, a := theme.Color(theme.ColorNameBackground).RGBA()
+		p.ctx.ClearColor(float32(r)/max16bit, float32(g)/max16bit, float32(b)/max16bit, float32(a)/max16bit)
+	}
 	p.ctx.Clear(bitColorBuffer | bitDepthBuffer)
 	p.logError()
 }
@@ -129,6 +175,82 @@ func (p *painter) Paint(obj fyne.CanvasObject, pos fyne.Position, frame fyne.Siz
 	p.drawObject(obj, pos, frame, clip)
 	// A batch flushed while drawing obj carried earlier objects, not obj.
 	p.countDraws(obj, p.stats.draws-draws-(p.stats.batches-batches))
+}
+
+// PaintOpaque marks the area as fully opaque, leaving the colour that was
+// painted there untouched.
+//
+// The surface of a client-side decorated window has an alpha channel: its
+// margin is transparent so the compositor can blend the shadow drawn there.
+// The window body is opaque, but blending a translucent colour over it lowers
+// the destination alpha as well as its colour, so anything translucent the
+// application paints (a modal backdrop, a selection, a highlight) would make
+// the desktop show through the window. A black fill blended additively adds
+// nothing to the colour and saturates the alpha channel back to 1.
+func (p *painter) PaintOpaque(pos fyne.Position, size fyne.Size, radius float32) {
+	if size.Width <= 0 || size.Height <= 0 {
+		return
+	}
+	p.drawShape(pos, size, radius, blendAdditive)
+}
+
+// StartRoundedClip clips the following paints to the rounded area, and reports
+// whether it could. It marks the shape in the stencil buffer: a scissor only
+// describes a rectangle, and the corners of a client-side decorated window must
+// keep the shadow drawn in the margin instead of whatever is painted over the
+// window, such as the blurred backdrop of a modal dialog.
+func (p *painter) StartRoundedClip(pos fyne.Position, size fyne.Size, radius float32) bool {
+	if size.Width <= 0 || size.Height <= 0 {
+		return false
+	}
+	stencil, ok := p.ctx.(stencilClipper)
+	if !ok || !stencil.HasStencil() {
+		return false
+	}
+
+	// Mark nothing on the whole surface, then the shape itself: the paint that
+	// follows is clipped to the area that was marked with 1. Both draws leave
+	// the colour channels untouched.
+	stencil.StencilWrite(0)
+	p.drawShape(fyne.NewPos(0, 0), p.canvas.Size(), 0, blendStencil)
+	stencil.StencilWrite(1)
+	p.drawShape(pos, size, radius, blendStencil)
+	stencil.StencilTest()
+	return true
+}
+
+// StopRoundedClip ends the clip started by [painter.StartRoundedClip].
+func (p *painter) StopRoundedClip() {
+	if stencil, ok := p.ctx.(stencilClipper); ok {
+		stencil.StencilOff()
+	}
+}
+
+// drawShape draws an opaque rounded rectangle, blended according to mode. The
+// window decoration passes use it to reach the alpha or the stencil buffer
+// without changing the colour painted on the window.
+func (p *painter) drawShape(pos fyne.Position, size fyne.Size, radius float32, mode blendMode) {
+	// Only the size is read from the object, its shadow is not drawn.
+	if p.opaqueRect == nil {
+		p.opaqueRect = canvas.NewRectangle(color.NRGBA{A: 0xff})
+	}
+	p.opaqueRect.Resize(size)
+
+	p.blend = mode
+	p.drawOblong(p.opaqueRect, p.opaqueRect.FillColor, color.Transparent, 0, radius, radius, radius, radius, 0, canvas.Shadow{}, pos, p.canvas.Size())
+	p.blend = blendNormal
+}
+
+// blendStraightAlpha blends a straight (non premultiplied) colour over the
+// destination, with the alpha channel composited as a_src + a_dst(1-a_src).
+//
+// Using SRC_ALPHA for the alpha factor as well would compute
+// a_src² + a_dst(1-a_src): invisible on an opaque surface, but the surface of a
+// client-side decorated window has an alpha channel for the shadow in its
+// margin, and every translucent draw would then make the window itself lose
+// opacity.
+func (p *painter) blendStraightAlpha() {
+	p.ctx.BlendFuncSeparate(srcAlpha, oneMinusSrcAlpha, one, oneMinusSrcAlpha)
 }
 
 func (p *painter) SetFrameBufferScale(scale float32) {

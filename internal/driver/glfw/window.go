@@ -32,6 +32,9 @@ func (w *window) Title() string {
 
 func (w *window) SetTitle(title string) {
 	w.title = title
+	if w.titleLabel != nil {
+		w.titleLabel.SetText(title)
+	}
 
 	w.runOnMainWhenCreated(func() {
 		w.view().SetTitle(title)
@@ -265,11 +268,24 @@ func (*window) Clipboard() fyne.Clipboard {
 }
 
 func (w *window) Content() fyne.CanvasObject {
+	if w.appContent != nil {
+		return w.appContent
+	}
+	// A window that never had content set keeps the canvas fallback.
 	return w.canvas.Content()
 }
 
 func (w *window) SetContent(content fyne.CanvasObject) {
-	w.canvas.SetContent(content)
+	w.appContent = content
+
+	// The client-side decorations provide their own spacing: the implicit
+	// canvas padding would leave a transparent frame (the surface is cleared
+	// with alpha 0), visible around a maximized or tiled window.
+	if w.needsDecorations() {
+		w.canvas.SetPadded(false)
+	}
+
+	w.canvas.SetContent(w.windowContent())
 
 	async.EnsureMain(func() {
 		w.RunWithContext(w.RescaleContext)
@@ -333,6 +349,7 @@ func (w *window) processResized(width, height int) {
 		w.width = scale.ToScreenCoordinate(w.canvas, canvasSize.Width)
 		w.height = scale.ToScreenCoordinate(w.canvas, canvasSize.Height)
 	}
+	w.trackFloatingSize()
 
 	if !w.visible { // don't redraw if hidden
 		w.canvas.Resize(canvasSize)
@@ -347,6 +364,16 @@ func (w *window) processResized(width, height int) {
 
 	w.RunWithContext(func() {
 		w.platformResize(canvasSize)
+		w.applyWindowMargin()
+		// Wayland does not deliver expose events (X11 does, through the GLFW
+		// refresh callback), so nothing marks the resized canvas dirty and the
+		// window content is only repainted on the next unrelated refresh.
+		// Resizing therefore looks frozen; flag the canvas and open the frame
+		// gate so the new size is painted on the next loop iteration.
+		w.canvas.SetDirty()
+		if build.IsWayland {
+			w.frame.markReady()
+		}
 	})
 }
 
