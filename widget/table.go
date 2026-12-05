@@ -1799,3 +1799,10 @@ func (c *clip) DragEnd() {
 func (c *clip) Dragged(e *fyne.DragEvent) {
 	c.t.Dragged(e)
 }
+
+func (c *clip) Scrolled(ev *fyne.ScrollEvent) {
+	if c.t == nil || c.t.content == nil {
+		return
+	}
+	c.t.content.Scrolled(ev)
+}
