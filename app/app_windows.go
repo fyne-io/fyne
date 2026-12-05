@@ -15,12 +15,13 @@ import (
 
 	"fyne.io/fyne/v2"
 	internalapp "fyne.io/fyne/v2/internal/app"
+	"fyne.io/fyne/v2/internal/powershell"
 	"fyne.io/fyne/v2/internal/scheduler"
 )
 
-const notificationTemplate = `$title = %q
-$content = %q
-$iconPath = "file:///%s"
+const notificationTemplate = `$title = %s
+$content = %s
+$iconPath = "file:///" + %s
 $silent = $%t
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
 $template = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastImageAndText02)
@@ -36,14 +37,14 @@ if ($silent) {
 $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
 $xml.LoadXml($toastXml.OuterXml)
 $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("%s").Show($toast);`
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(%s).Show($toast);`
 
-const scheduledNotificationTemplate = `$title = %q
-$content = %q
-$iconPath = "file:///%s"
+const scheduledNotificationTemplate = `$title = %s
+$content = %s
+$iconPath = "file:///" + %s
 $silent = $%t
-$id = %q
-$delivery = [DateTimeOffset]::Parse(%q)
+$id = %s
+$delivery = [DateTimeOffset]::Parse(%s)
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
 $template = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastImageAndText02)
 $toastXml = [xml] $template.GetXml()
@@ -59,11 +60,11 @@ $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
 $xml.LoadXml($toastXml.OuterXml)
 $scheduled = [Windows.UI.Notifications.ScheduledToastNotification]::new($xml, $delivery)
 $scheduled.Tag = $id
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("%s").AddToSchedule($scheduled);`
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(%s).AddToSchedule($scheduled);`
 
-const cancelScheduledNotificationTemplate = `$id = "%s"
+const cancelScheduledNotificationTemplate = `$id = %s
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
-$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("%s")
+$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(%s)
 foreach ($s in $notifier.GetScheduledToastNotifications()) {
     if ($s.Tag -eq $id) { $notifier.RemoveFromSchedule($s) }
 }`
@@ -82,7 +83,8 @@ func (a *fyneApp) SendNotification(n *fyne.Notification) {
 	iconFilePath := a.cachedIconPath()
 	appID := a.notificationAppID()
 
-	script := fmt.Sprintf(notificationTemplate, title, content, iconFilePath, n.Silent, appID)
+	script := fmt.Sprintf(notificationTemplate, powershell.Quote(title), powershell.Quote(content),
+		powershell.Quote(iconFilePath), n.Silent, powershell.Quote(appID))
 	go runScript("notify", script)
 }
 
@@ -102,14 +104,15 @@ func (a *fyneApp) ScheduleNotification(n *fyne.Notification, when time.Time) (*f
 	delivery := when.UTC().Format(time.RFC3339)
 	appID := a.notificationAppID()
 
-	script := fmt.Sprintf(scheduledNotificationTemplate, title, content, iconFilePath, n.Silent, id, delivery, appID)
+	script := fmt.Sprintf(scheduledNotificationTemplate, powershell.Quote(title), powershell.Quote(content),
+		powershell.Quote(iconFilePath), n.Silent, powershell.Quote(id), powershell.Quote(delivery), powershell.Quote(appID))
 	go runScript("schedule", script)
 	return fyne.NewScheduledNotification(id, n, when), nil
 }
 
 func (a *fyneApp) CancelScheduledNotification(id string) error {
 	appID := a.notificationAppID()
-	script := fmt.Sprintf(cancelScheduledNotificationTemplate, id, appID)
+	script := fmt.Sprintf(cancelScheduledNotificationTemplate, powershell.Quote(id), powershell.Quote(appID))
 	go runScript("cancel", script)
 	return nil
 }
@@ -153,7 +156,7 @@ func runScript(name, script string) {
 	}
 	defer os.Remove(tmpFilePath)
 
-	launch := "(Get-Content -Encoding UTF8 -Path " + tmpFilePath + " -Raw) | Invoke-Expression"
+	launch := "(Get-Content -Encoding UTF8 -Path " + powershell.Quote(tmpFilePath) + " -Raw) | Invoke-Expression"
 	cmd := exec.Command("PowerShell", "-ExecutionPolicy", "Bypass", launch)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	err = cmd.Run()
