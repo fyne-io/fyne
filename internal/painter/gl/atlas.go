@@ -60,7 +60,7 @@ func (p *painter) flushQuads() {
 	p.UpdateVertexArray(prog, attrVertex, 2, glyphVertexFloats, 0)
 	p.UpdateVertexArray(prog, attrVertexTextureCoordinates, 2, glyphVertexFloats, 2)
 	p.UpdateVertexArray(prog, attrVertexColor, 4, glyphVertexFloats, 4)
-	p.ctx.BlendFunc(srcAlpha, oneMinusSrcAlpha)
+	p.blendStraightAlpha()
 	p.ctx.ActiveTexture(texture0)
 	p.ctx.BindTexture(texture2D, p.atlasTex)
 	p.ctx.DrawArrays(triangles, 0, vertices)
@@ -86,7 +86,7 @@ func (p *painter) flushLines() {
 	p.UpdateVertexArray(prog, attrNormal, 2, lineVertexFloats, 2)
 	p.UpdateVertexArray(prog, attrVertexColor, 4, lineVertexFloats, 4)
 	p.UpdateVertexArray(prog, attrLineStyle, 2, lineVertexFloats, lineStyleOffset)
-	p.ctx.BlendFunc(srcAlpha, oneMinusSrcAlpha)
+	p.blendStraightAlpha()
 	p.ctx.DrawArrays(triangles, 0, vertices)
 	p.logError()
 
