@@ -347,6 +347,15 @@ func (w *window) processResized(width, height int) {
 
 	w.RunWithContext(func() {
 		w.platformResize(canvasSize)
+		// Wayland does not deliver expose events (X11 does, through the GLFW
+		// refresh callback), so nothing marks the resized canvas dirty and the
+		// window content is only repainted on the next unrelated refresh.
+		// Resizing therefore looks frozen; flag the canvas and open the frame
+		// gate so the new size is painted on the next loop iteration.
+		w.canvas.SetDirty()
+		if build.IsWayland {
+			w.frame.markReady()
+		}
 	})
 }
 
