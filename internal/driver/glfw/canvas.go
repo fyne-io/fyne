@@ -295,6 +295,10 @@ func (c *glCanvas) paint(size fyne.Size) {
 			decoratedBody, decoratedOverlay = w.decoratedBodyParts()
 		}
 	}
+	stopAt := decoratedBody
+	if decoratedOverlay != nil {
+		stopAt = decoratedOverlay
+	}
 	rounded := false
 	paint := func(node *common.RenderCacheNode, pos fyne.Position) {
 		obj := node.Obj()
@@ -327,15 +331,9 @@ func (c *glCanvas) paint(size fyne.Size) {
 			}
 		}
 
-		if rounded {
-			stop := decoratedOverlay
-			if stop == nil {
-				stop = decoratedBody
-			}
-			if node.Obj() == stop {
-				c.Painter().StopRoundedClip()
-				rounded = false
-			}
+		if rounded && node.Obj() == stopAt {
+			c.Painter().StopRoundedClip()
+			rounded = false
 		}
 
 		if build.Mode == fyne.BuildDebug {

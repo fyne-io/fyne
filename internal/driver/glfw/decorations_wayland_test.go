@@ -29,7 +29,7 @@ func TestDecoratedWindowReservesMenuSpace(t *testing.T) {
 	setDarkTestTheme(app)
 
 	for _, withMenu := range []bool{true, false} {
-		t.Run(fmt.Sprintf("menu=%v", withMenu), func(t *testing.T) {
+		t.Run(fmt.Sprintf("menu=%t", withMenu), func(t *testing.T) {
 			c := newCanvas()
 			w := &window{title: "Fyne-Enki", canvas: c, decorate: false}
 			c.context = w
@@ -71,8 +71,9 @@ func TestDecoratedWindowReservesMenuSpace(t *testing.T) {
 			if got := d.content.Position().Y; got != wantTop {
 				t.Fatalf("content starts at y=%v, want %v (menu + border padding)", got, wantTop)
 			}
-			if got, want := d.content.Position().Y+d.content.Size().Height, d.bodyContent.Size().Height; got != want {
-				t.Fatalf("content bottom is at y=%v, want %v: it must reach the bottom of the body", got, want)
+			innerHeight := d.body.Size().Height - d.titleBar.MinSize().Height - theme.Padding()
+			if got := d.content.Position().Y + d.content.Size().Height; got != innerHeight {
+				t.Fatalf("content bottom is at y=%v, want %v: it must reach the bottom of the body", got, innerHeight)
 			}
 
 			menu := c.menu
@@ -86,17 +87,17 @@ func TestDecoratedWindowReservesMenuSpace(t *testing.T) {
 	}
 }
 
-// TestDecoratedWindowMenuContentReachesBottom renders the decorated body with
+// TestDecoratedWindowContentReachesBottom renders the decorated body with
 // an error-coloured content and checks the bottom edge of the opaque area. A
 // VBox used to give the content its MinSize only, leaving a gap at the bottom;
 // the content must fill the body whether a menu is present or not.
-func TestDecoratedWindowMenuContentReachesBottom(t *testing.T) {
+func TestDecoratedWindowContentReachesBottom(t *testing.T) {
 	app := test.NewApp()
 	defer test.NewApp()
 	setDarkTestTheme(app)
 
 	for _, withMenu := range []bool{true, false} {
-		t.Run(fmt.Sprintf("menu=%v", withMenu), func(t *testing.T) {
+		t.Run(fmt.Sprintf("menu=%t", withMenu), func(t *testing.T) {
 			c := newCanvas()
 			w := &window{title: "Fyne-Enki", canvas: c, decorate: false}
 			c.context = w
@@ -137,7 +138,7 @@ func TestWindowResizeAddsDecorationChrome(t *testing.T) {
 	setDarkTestTheme(app)
 
 	for _, withMenu := range []bool{true, false} {
-		t.Run(fmt.Sprintf("menu=%v", withMenu), func(t *testing.T) {
+		t.Run(fmt.Sprintf("menu=%t", withMenu), func(t *testing.T) {
 			c := newCanvas()
 			w := &window{title: "Fyne-Enki", canvas: c, decorate: false}
 			c.context = w

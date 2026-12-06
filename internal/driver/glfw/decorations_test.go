@@ -40,7 +40,7 @@ func setDarkTestTheme(app fyne.App) {
 func buildFakeAppContent() fyne.CanvasObject {
 	toolbar := container.NewHBox(widget.NewButton("Refresh", func() {}), layout.NewSpacer())
 	body := container.NewVBox()
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		body.Add(container.NewPadded(widget.NewLabel(fmt.Sprintf("Line %d", i))))
 	}
 	scroll := container.NewVScroll(body)

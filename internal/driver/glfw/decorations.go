@@ -45,9 +45,8 @@ type decoratedWindow struct {
 	// menuHeight is the space reserved under the title bar for the main menu.
 	// The menu itself is still rendered by the canvas menu tree; the spacer
 	// keeps the application content below it and inside the decorated frame.
-	menuHeight  float32
-	menuSpacer  *canvas.Rectangle
-	bodyContent fyne.CanvasObject
+	menuHeight float32
+	menuSpacer *canvas.Rectangle
 
 	size fyne.Size
 }
@@ -113,7 +112,6 @@ func newDecoratedWindow(w *window, content fyne.CanvasObject) *decoratedWindow {
 		// height: the application content must reach the bottom of the window.
 		body = container.NewBorder(spacer, nil, nil, nil, content)
 	}
-	d.bodyContent = body
 	d.body = container.NewBorder(titleBar, nil, nil, nil, body)
 	d.background = decoratedBackground(theme.ColorNameBackground,
 		decorationRadius, decorationRadius, decorationRadius, decorationRadius)
@@ -675,7 +673,7 @@ func decoratedShadow(margin, radius float32) *decoratedShadowWidget {
 func (s *decoratedShadowWidget) CreateRenderer() fyne.WidgetRenderer {
 	layers := int(s.margin) * 2
 	rects := make([]*canvas.Rectangle, 0, layers)
-	for i := 0; i < layers; i++ {
+	for i := range layers {
 		// Each layer sits half a pixel further in than the previous one, so a
 		// pixel is covered by the layers of the outer part of the margin only,
 		// and by all of them against the window. The alphas are chosen so the
