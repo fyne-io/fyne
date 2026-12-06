@@ -43,7 +43,7 @@ type Canvas struct {
 	// not be omitted as it is always a rendering task's decision
 	// for skipping frames or drawing calls.
 	//
-	// If an object failed to ender the refresh queue, the object may
+	// If an object failed to enter the refresh queue, the object may
 	// disappear or blink from the view at any frames. As of this reason,
 	// the refreshQueue is an unbounded queue which is able to cache
 	// arbitrary number of fyne.CanvasObject for the rendering.
