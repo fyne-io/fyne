@@ -42,6 +42,13 @@ type decoratedWindow struct {
 	shadow             *decoratedShadowWidget
 	overlay            fyne.CanvasObject
 
+	// menuHeight is the space reserved under the title bar for the main menu.
+	// The menu itself is still rendered by the canvas menu tree; the spacer
+	// keeps the application content below it and inside the decorated frame.
+	menuHeight  float32
+	menuSpacer  *canvas.Rectangle
+	bodyContent fyne.CanvasObject
+
 	size fyne.Size
 }
 
@@ -89,7 +96,25 @@ func newDecoratedWindow(w *window, content fyne.CanvasObject) *decoratedWindow {
 	titleBar, titleBackground := w.decoratedTitleBar()
 	d.titleBar = titleBar
 	d.titleBarBackground = titleBackground
-	d.body = container.NewBorder(titleBar, nil, nil, nil, content)
+
+	body := content
+	if w.canvas != nil {
+		d.menuHeight = w.canvas.menuBarHeight()
+	}
+	if d.menuHeight > 0 {
+		// The menu bar is rendered as a separate canvas tree, so it cannot be
+		// a child of the decorated body. Reserve its exact height here and let
+		// the canvas draw the menu over this spacer: the content then starts
+		// below the menu, inside the opaque body and its rounded corners.
+		spacer := canvas.NewRectangle(color.Transparent)
+		spacer.SetMinSize(fyne.NewSize(1, d.menuHeight))
+		d.menuSpacer = spacer
+		// A Border, unlike a VBox, gives the middle object all the remaining
+		// height: the application content must reach the bottom of the window.
+		body = container.NewBorder(spacer, nil, nil, nil, content)
+	}
+	d.bodyContent = body
+	d.body = container.NewBorder(titleBar, nil, nil, nil, body)
 	d.background = decoratedBackground(theme.ColorNameBackground,
 		decorationRadius, decorationRadius, decorationRadius, decorationRadius)
 	d.shadow = decoratedShadow(decorationMargin, decorationRadius)
@@ -137,6 +162,23 @@ func (d *decoratedWindow) opaqueArea() (fyne.Position, fyne.Size, float32) {
 		radius
 }
 
+// menuArea returns where the canvas menu bar must be drawn: inside the opaque
+// body, directly under the title bar, and only as wide as the body so it does
+// not cover the rounded corners or the shadow margin.
+func (d *decoratedWindow) menuArea() (fyne.Position, fyne.Size) {
+	if d.menuHeight <= 0 {
+		return fyne.Position{}, fyne.Size{}
+	}
+	origin, visible, _ := d.opaqueArea()
+	top := float32(0)
+	if !d.fullscreen() {
+		// BorderLayout inserts theme.Padding() between the title bar and the
+		// body, so the menu starts after both.
+		top = d.titleBar.MinSize().Height + theme.Padding()
+	}
+	return origin.Add(fyne.NewPos(0, top)), fyne.NewSize(visible.Width, d.menuHeight)
+}
+
 // MinSize implements [fyne.Widget]. The transparent margin is only part of the
 // window when the shadow is shown.
 func (d *decoratedWindow) MinSize() fyne.Size {
@@ -154,6 +196,16 @@ type decoratedWindowRenderer struct {
 func (r *decoratedWindowRenderer) Layout(size fyne.Size) {
 	d := r.d
 	d.size = size
+
+	// The menu bar height follows the theme. Keep the reserved space in sync
+	// without rebuilding the tree: adding or removing the menu itself already
+	// goes through window.SetContent.
+	if d.menuSpacer != nil && d.win.canvas != nil {
+		if h := d.win.canvas.menuBarHeight(); h > 0 && h != d.menuHeight {
+			d.menuHeight = h
+			d.menuSpacer.SetMinSize(fyne.NewSize(1, h))
+		}
+	}
 
 	// The background covers exactly the area kept opaque, so both are laid out
 	// from the same geometry.

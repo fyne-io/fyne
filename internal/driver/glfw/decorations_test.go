@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	softwaredriver "fyne.io/fyne/v2/driver/software"
 	"fyne.io/fyne/v2/internal"
+	"fyne.io/fyne/v2/internal/build"
 	glpainter "fyne.io/fyne/v2/internal/painter/gl"
 	softpainter "fyne.io/fyne/v2/internal/painter/software"
 	"fyne.io/fyne/v2/layout"
@@ -100,6 +101,123 @@ func TestDecoratedWindowCoversContent(t *testing.T) {
 // TestDecoratedWindowFlatCoversAll checks that a maximized window paints every
 // pixel of the surface: a transparent border would show the desktop as a dark
 // frame around a window that is supposed to fill the work area.
+// TestDecoratedWindowReservesMenuSpace checks that a main menu is laid out
+// inside the decorated body instead of being drawn at the raw surface edge.
+// Before this, the menu bar occupied the top of the canvas, so the decoration
+// started below it: the top corners were square, the top shadow was missing and
+// the bar was wider than the body.
+func TestDecoratedWindowReservesMenuSpace(t *testing.T) {
+	app := test.NewApp()
+	defer test.NewApp()
+	setDarkTestTheme(app)
+
+	oldWayland := build.IsWayland
+	build.IsWayland = true
+	defer func() { build.IsWayland = oldWayland }()
+
+	for _, withMenu := range []bool{true, false} {
+		t.Run(fmt.Sprintf("menu=%v", withMenu), func(t *testing.T) {
+			c := newCanvas()
+			w := &window{title: "Fyne-Enki", canvas: c, decorate: false}
+			c.context = w
+
+			content := buildFakeAppContent()
+			w.appContent = content
+
+			if withMenu {
+				c.setMenuOverlay(container.NewVBox(widget.NewLabel("File")))
+			}
+			d := newDecoratedWindow(w, content)
+			w.decorations = d
+
+			c.SetPadded(false)
+			c.SetContent(d)
+			c.Resize(fyne.NewSize(800, 600))
+
+			if !withMenu {
+				if d.menuHeight != 0 {
+					t.Fatalf("menuHeight = %v without a menu, want 0", d.menuHeight)
+				}
+				want := d.titleBar.MinSize().Height + theme.Padding()
+				if got := d.content.Position().Y; got != want {
+					t.Fatalf("content starts at y=%v without a menu, want %v", got, want)
+				}
+				return
+			}
+
+			if d.menuHeight <= 0 {
+				t.Fatal("menuHeight is zero with a menu")
+			}
+			pos, area := d.menuArea()
+			origin, visible, _ := d.opaqueArea()
+			if pos.X != origin.X || pos.Y < origin.Y ||
+				pos.Y+area.Height > origin.Y+visible.Height || area.Width != visible.Width {
+				t.Fatalf("menu area %v %v is outside the opaque body %v %v", pos, area, origin, visible)
+			}
+			wantTop := d.menuHeight + theme.Padding()
+			if got := d.content.Position().Y; got != wantTop {
+				t.Fatalf("content starts at y=%v, want %v (menu + border padding)", got, wantTop)
+			}
+			if got, want := d.content.Position().Y+d.content.Size().Height, d.bodyContent.Size().Height; got != want {
+				t.Fatalf("content bottom is at y=%v, want %v: it must reach the bottom of the body", got, want)
+			}
+
+			menu := c.menu
+			if menu == nil {
+				t.Fatal("canvas menu is nil")
+			}
+			if menu.Position() != pos || menu.Size() != area {
+				t.Fatalf("menu is at %v %v, want %v %v", menu.Position(), menu.Size(), pos, area)
+			}
+		})
+	}
+}
+
+// TestDecoratedWindowMenuContentReachesBottom renders the decorated body with
+// an error-coloured content and checks the bottom edge of the opaque area. A
+// VBox used to give the content its MinSize only, leaving a gap at the bottom;
+// the content must fill the body whether a menu is present or not.
+func TestDecoratedWindowMenuContentReachesBottom(t *testing.T) {
+	app := test.NewApp()
+	defer test.NewApp()
+	setDarkTestTheme(app)
+
+	oldWayland := build.IsWayland
+	build.IsWayland = true
+	defer func() { build.IsWayland = oldWayland }()
+
+	for _, withMenu := range []bool{true, false} {
+		t.Run(fmt.Sprintf("menu=%v", withMenu), func(t *testing.T) {
+			c := newCanvas()
+			w := &window{title: "Fyne-Enki", canvas: c, decorate: false}
+			c.context = w
+			if withMenu {
+				c.setMenuOverlay(container.NewVBox(widget.NewLabel("File")))
+			}
+
+			red := canvas.NewRectangle(color.RGBA{R: 0xFF, A: 0xFF})
+			red.SetMinSize(fyne.NewSize(10, 10))
+			d := newDecoratedWindow(w, red)
+			w.decorations = d
+
+			sw := softwaredriver.NewTransparentCanvasWithPainter(softpainter.NewPainter())
+			sw.SetPadded(false)
+			sw.SetContent(d)
+			sw.Resize(fyne.NewSize(400, 300))
+
+			img := sw.Capture()
+			pos := d.Position()
+			size := d.Size()
+			x := int(pos.X + size.Width/2)
+			y := int(pos.Y + size.Height - decorationMargin - 3)
+			r, g, b, a := img.At(x, y).RGBA()
+			if a < 0xFFFF || r < 0xE000 || g > 0x1000 || b > 0x1000 {
+				t.Fatalf("bottom pixel (%d,%d) is rgba(%04x,%04x,%04x,%04x), want opaque red: content does not reach the bottom", x, y, r, g, b, a)
+			}
+		})
+	}
+}
+
 func TestDecoratedWindowFlatCoversAll(t *testing.T) {
 	app := test.NewApp()
 	defer test.NewApp()

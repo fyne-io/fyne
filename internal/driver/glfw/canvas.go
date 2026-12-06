@@ -118,16 +118,34 @@ func (c *glCanvas) Resize(size fyne.Size) {
 	content := c.content
 	contentSize := c.contentSize(nearestSize)
 	contentPos := c.contentPos()
-	menu := c.menu
-	menuHeight := c.menuHeight()
 
 	content.Resize(contentSize)
 	content.Move(contentPos)
 
-	if menu != nil {
-		menu.Refresh()
-		menu.Resize(fyne.NewSize(nearestSize.Width, menuHeight))
+	c.layoutMenu(nearestSize)
+}
+
+// layoutMenu places the main menu bar. With client-side decorations it must be
+// drawn inside the opaque body, under the title bar; otherwise it is the usual
+// full-width bar at the top of the canvas. The decorated window reserves the
+// same height with a spacer, so the application content stays below it.
+func (c *glCanvas) layoutMenu(size fyne.Size) {
+	menu := c.menu
+	if menu == nil {
+		return
 	}
+	menu.Refresh()
+
+	if w, ok := c.context.(*window); ok && w.needsDecorations() && w.decorations != nil {
+		if pos, area := w.decorations.menuArea(); area.Height > 0 {
+			menu.Move(pos)
+			menu.Resize(area)
+			return
+		}
+	}
+
+	menu.Move(fyne.NewPos(0, 0))
+	menu.Resize(fyne.NewSize(size.Width, c.menuBarHeight()))
 }
 
 func (c *glCanvas) Scale() float32 {
@@ -196,12 +214,22 @@ func (c *glCanvas) applyContent(content fyne.CanvasObject) {
 func (c *glCanvas) buildMenu(w *window, m *fyne.MainMenu) {
 	c.setMenuOverlay(nil)
 	if m == nil {
+		if w.needsDecorations() {
+			w.SetContent(w.appContent) // drop the menu spacer from the decorated body
+		}
 		return
 	}
 	if build.HasNativeMenu {
 		setupNativeMenu(w, m)
-	} else {
-		c.setMenuOverlay(buildMenuOverlay(m, w))
+		return
+	}
+
+	c.setMenuOverlay(buildMenuOverlay(m, w))
+	if w.needsDecorations() {
+		// Rebuild the decorated body so the menu spacer appears (or changes
+		// height) under the title bar. The menu object itself is still rendered
+		// by the canvas menu tree.
+		w.SetContent(w.appContent)
 	}
 }
 
@@ -230,12 +258,23 @@ func (c *glCanvas) contentSize(canvasSize fyne.Size) fyne.Size {
 	return contentSize
 }
 
+func (c *glCanvas) menuBarHeight() float32 {
+	if c.menu == nil {
+		return 0
+	}
+	return c.menu.MinSize().Height
+}
+
 func (c *glCanvas) menuHeight() float32 {
 	if c.menu == nil {
 		return 0 // no menu or native menu -> does not consume space on the canvas
 	}
-
-	return c.menu.MinSize().Height
+	if w, ok := c.context.(*window); ok && w.needsDecorations() {
+		// The menu is inside the decorated body: its height is already part of
+		// the decoration's MinSize and must not be added a second time.
+		return 0
+	}
+	return c.menuBarHeight()
 }
 
 func (c *glCanvas) overlayChanged() {
@@ -330,9 +369,7 @@ func (c *glCanvas) setMenuOverlay(b fyne.CanvasObject) {
 	if c.menu != nil && !c.size.IsZero() {
 		c.content.Resize(c.contentSize(c.size))
 		c.content.Move(c.contentPos())
-
-		c.menu.Refresh()
-		c.menu.Resize(fyne.NewSize(c.size.Width, c.menu.MinSize().Height))
+		c.layoutMenu(c.size)
 	}
 }
 
