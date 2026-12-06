@@ -26,3 +26,7 @@ func (*window) takePendingResize() (fyne.Size, bool) { return fyne.Size{}, false
 func (*window) decoratedBody() (fyne.Position, fyne.Size, float32, bool) {
 	return fyne.Position{}, fyne.Size{}, 0, false
 }
+
+func (*window) canvasMenuArea() (fyne.Position, fyne.Size, bool) {
+	return fyne.Position{}, fyne.Size{}, false
+}

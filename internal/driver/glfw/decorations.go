@@ -162,6 +162,19 @@ func (d *decoratedWindow) opaqueArea() (fyne.Position, fyne.Size, float32) {
 		radius
 }
 
+// canvasMenuArea reports where the canvas main menu overlay must be drawn when
+// the window has client-side decorations, and false otherwise.
+func (w *window) canvasMenuArea() (fyne.Position, fyne.Size, bool) {
+	if w.decorations == nil {
+		return fyne.Position{}, fyne.Size{}, false
+	}
+	pos, area := w.decorations.menuArea()
+	if area.Height <= 0 {
+		return fyne.Position{}, fyne.Size{}, false
+	}
+	return pos, area, true
+}
+
 // menuArea returns where the canvas menu bar must be drawn: inside the opaque
 // body, directly under the title bar, and only as wide as the body so it does
 // not cover the rounded corners or the shadow margin.

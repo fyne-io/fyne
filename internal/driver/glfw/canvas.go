@@ -136,8 +136,8 @@ func (c *glCanvas) layoutMenu(size fyne.Size) {
 	}
 	menu.Refresh()
 
-	if w, ok := c.context.(*window); ok && w.needsDecorations() && w.decorations != nil {
-		if pos, area := w.decorations.menuArea(); area.Height > 0 {
+	if w, ok := c.context.(*window); ok && w.needsDecorations() {
+		if pos, area, ok := w.canvasMenuArea(); ok {
 			menu.Move(pos)
 			menu.Resize(area)
 			return
