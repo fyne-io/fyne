@@ -2,6 +2,7 @@ package embedded_test
 
 import (
 	"image"
+	"runtime"
 	"testing"
 	"time"
 
@@ -61,4 +62,51 @@ func TestNoOSDriver(t *testing.T) {
 	}()
 	d.Run()
 	assert.Equal(t, 3, count)
+}
+
+func stoppedDriver(t *testing.T) fyne.Driver {
+	t.Helper()
+
+	events := make(chan embedded.Event, 1)
+	d := intNoos.NewNoOSDriver(func(image.Image) {}, func(f func()) { f() }, events,
+		func() fyne.Size { return fyne.NewSquareSize(100) })
+	_ = d.CreateWindow("Test")
+
+	close(events) // a nil event tells the driver to quit
+	d.Run()
+
+	return d
+}
+
+func TestNoOSDriver_QuitLeavesNoGoroutine(t *testing.T) {
+	stoppedDriver(t) // warm up, so one-off setup is not counted below
+
+	start := runtime.NumGoroutine()
+	for i := 0; i < 5; i++ {
+		stoppedDriver(t)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for runtime.NumGoroutine() > start && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	assert.LessOrEqual(t, runtime.NumGoroutine(), start, "quitting the driver leaked goroutines")
+}
+
+func TestNoOSDriver_DoFromGoroutineAfterQuit(t *testing.T) {
+	d := stoppedDriver(t)
+
+	for _, wait := range []bool{false, true} {
+		ran := make(chan struct{})
+		go func() {
+			d.DoFromGoroutine(func() { close(ran) }, wait)
+		}()
+
+		select {
+		case <-ran:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("DoFromGoroutine(wait=%t) blocked after the driver had quit", wait)
+		}
+	}
 }
