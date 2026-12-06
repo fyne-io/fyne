@@ -294,6 +294,7 @@ func (p *recordingPainter) StartRoundedClip(pos fyne.Position, size fyne.Size, r
 	p.events = append(p.events, paintEvent{kind: "clip", pos: pos, size: size, radius: radius})
 	return true
 }
+
 func (p *recordingPainter) StopRoundedClip() {
 	p.events = append(p.events, paintEvent{kind: "unclip"})
 }
