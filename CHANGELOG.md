@@ -3,6 +3,25 @@
 This file lists the main changes with each version of the Fyne toolkit.
 More detailed release notes can be found on the [releases page](https://github.com/fyne-io/fyne/releases). 
 
+## 2.8.4 - 5 Dec 2026
+
+### Changed
+
+* Complete the web driver by implementing file/folder open and file save (#1646, #2737, #2738)
+* Updated Russian translations
+
+### Fixed
+
+* wasm: missing cache support (#6141)
+* widget.Entry: Button as ActionItem is misaligned on 1920x1080 display (#6316)
+* Software painter panics on canvas.Rectangle with nil FillColor (#6702)
+* GridWrap could show blank space after being resized whilst scrolled
+* Text after a missing glyph was drawn too far right and measured too wide
+* Possible memory leak when using a custom theme in a text heavy application (#6713)
+* Web: possible hang when the browser window regained focus
+* Objects inside some containers were refreshed multiple times on theme change
+
+
 ## 2.8.3 - 24 Nov 2026
 
 ### Changed
