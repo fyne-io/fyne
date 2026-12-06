@@ -114,6 +114,46 @@ func TestWindow_MinSize_Fixed(t *testing.T) {
 	assertCanvasSize(t, w, minSizePlusPadding)
 }
 
+func TestWindow_NarrowerResizeDoesNotGrowHeight(t *testing.T) {
+	w := createWindow("Test")
+	objects := make([]fyne.CanvasObject, 12)
+	for i := range objects {
+		objects[i] = canvas.NewRectangle(color.Black)
+	}
+	w.SetContent(container.NewGridWrap(fyne.NewSize(90, 90), objects...))
+	repaintWindow(w)
+
+	var height, hintHeight int
+	runOnMain(func() {
+		w.processResized(640, 460)
+		w.canvas.EnsureMinSize()
+		w.fitContent()
+		height = w.height
+		hintHeight = w.minHeightHint
+	})
+
+	// Simulate the user making the window narrower. The reflowed grid needs
+	// more height, but that must not resize the window or its size hints.
+	runOnMain(func() {
+		w.processResized(240, 460)
+		w.canvas.EnsureMinSize()
+
+		_, minHeight := w.minSizeOnScreen()
+		require.Greater(t, minHeight, w.height)
+
+		w.fitContent()
+		assert.False(t, w.shouldExpand)
+		assert.Equal(t, height, w.height)
+		assert.Equal(t, hintHeight, w.minHeightHint)
+
+		// A further layout pass at the same size must not start growing either.
+		w.fitContent()
+		assert.False(t, w.shouldExpand)
+		assert.Equal(t, height, w.height)
+		assert.Equal(t, hintHeight, w.minHeightHint)
+	})
+}
+
 func TestWindow_MinSize_Oversized(t *testing.T) {
 	assert.Equal(t, 16384, maxWindowSize(0, 1))
 	assert.Equal(t, 8192, maxWindowSize(8192, 1))
