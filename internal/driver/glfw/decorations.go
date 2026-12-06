@@ -162,6 +162,29 @@ func (d *decoratedWindow) opaqueArea() (fyne.Position, fyne.Size, float32) {
 		radius
 }
 
+// decorationChrome is the space the client-side decorations add around the
+// application content: title bar, menu and shadow margins.
+func (w *window) decorationChrome() fyne.Size {
+	d := w.decorations
+	if d == nil || d.content == nil {
+		return fyne.Size{}
+	}
+	// Width only adds the shadow margins: the title bar stretches to the window
+	// width, its minimum width is handled by the normal MinSize clamping. Height
+	// stacks the title bar, the menu and their border padding.
+	height := d.MinSize().Height - d.content.MinSize().Height
+	return fyne.NewSize(2*d.margin(), height)
+}
+
+// decoratedBodyParts returns the body and the resize overlay of the decorated
+// window. The canvas clips their whole subtrees to the rounded body.
+func (w *window) decoratedBodyParts() (body, overlay fyne.CanvasObject) {
+	if w.decorations == nil {
+		return nil, nil
+	}
+	return w.decorations.body, w.decorations.overlay
+}
+
 // canvasMenuArea reports where the canvas main menu overlay must be drawn when
 // the window has client-side decorations, and false otherwise.
 func (w *window) canvasMenuArea() (fyne.Position, fyne.Size, bool) {

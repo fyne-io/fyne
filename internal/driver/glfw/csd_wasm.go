@@ -30,3 +30,7 @@ func (*window) decoratedBody() (fyne.Position, fyne.Size, float32, bool) {
 func (*window) canvasMenuArea() (fyne.Position, fyne.Size, bool) {
 	return fyne.Position{}, fyne.Size{}, false
 }
+
+func (*window) decoratedBodyParts() (body, overlay fyne.CanvasObject) { return nil, nil }
+
+func (*window) decorationChrome() fyne.Size { return fyne.Size{} }

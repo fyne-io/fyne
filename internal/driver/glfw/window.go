@@ -89,6 +89,16 @@ func maxWindowSize(maxTextureSize int, texScale float32) int {
 }
 
 func (w *window) Resize(size fyne.Size) {
+	if w.needsDecorations() {
+		// Window.Resize is the content size. The window surface also holds the
+		// title bar, the menu and the shadow margin, so grow it instead of
+		// taking that space from the application content.
+		size = size.Add(w.decorationChrome())
+	}
+	w.resizeSurface(size)
+}
+
+func (w *window) resizeSurface(size fyne.Size) {
 	w.canvas.Resize(size)
 	// we cannot perform this until window is prepared as we don't know its scale!
 	bigEnough := internal.MaxSizes(size, w.canvas.canvasSize(w.canvas.Content().MinSize()))

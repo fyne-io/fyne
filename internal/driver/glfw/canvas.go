@@ -288,8 +288,26 @@ func (c *glCanvas) paint(size fyne.Size) {
 	}
 	c.Painter().Clear()
 
+	bodyPos, bodyArea, bodyRadius, decorated := c.decoratedBody()
+	var decoratedBody, decoratedOverlay fyne.CanvasObject
+	if decorated {
+		if w, ok := c.context.(*window); ok {
+			decoratedBody, decoratedOverlay = w.decoratedBodyParts()
+		}
+	}
+	rounded := false
 	paint := func(node *common.RenderCacheNode, pos fyne.Position) {
 		obj := node.Obj()
+		if decoratedBody != nil && obj == decoratedBody {
+			// Everything inside the body must stay inside the rounded shape:
+			// title bar, menu spacer, application content and the resize zones.
+			// Some widgets (a Scroll with ScrollNone, a background image larger
+			// than the window) paint outside their own bounds, so clipping only
+			// the application content node is not enough.
+			if c.Painter().StartRoundedClip(bodyPos, bodyArea, bodyRadius) {
+				rounded = true
+			}
+		}
 		if node.IsClip() {
 			inner := clips.Push(pos, obj.Size())
 			c.Painter().StartClipping(inner.Rect())
@@ -309,14 +327,24 @@ func (c *glCanvas) paint(size fyne.Size) {
 			}
 		}
 
+		if rounded {
+			stop := decoratedOverlay
+			if stop == nil {
+				stop = decoratedBody
+			}
+			if node.Obj() == stop {
+				c.Painter().StopRoundedClip()
+				rounded = false
+			}
+		}
+
 		if build.Mode == fyne.BuildDebug {
 			c.DrawDebugOverlay(node.Obj(), pos, size, clips.Top())
 		}
 	}
 	c.WalkContentTrees(paint, afterPaint)
-	pos, area, radius, decorated := c.decoratedBody()
 	if decorated {
-		c.paintDecoratedOverlays(paint, afterPaint, pos, area, radius)
+		c.paintDecoratedOverlays(paint, afterPaint, bodyPos, bodyArea, bodyRadius)
 	} else {
 		c.WalkOverlayTrees(paint, afterPaint)
 	}
@@ -330,7 +358,7 @@ func (c *glCanvas) paint(size fyne.Size) {
 	// shadow in the margin, and a translucent backdrop would let the desktop
 	// show through the window itself.
 	if decorated {
-		c.Painter().PaintOpaque(pos, area, radius)
+		c.Painter().PaintOpaque(bodyPos, bodyArea, bodyRadius)
 	}
 }
 

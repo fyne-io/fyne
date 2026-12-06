@@ -259,6 +259,7 @@ func countVisible(objects []*canvas.Rectangle) int {
 // every other paint call: the geometry is what this test checks.
 type recordingPainter struct {
 	opaque []opaqueCall
+	events []paintEvent
 }
 
 type opaqueCall struct {
@@ -267,23 +268,82 @@ type opaqueCall struct {
 	radius float32
 }
 
+type paintEvent struct {
+	kind   string
+	obj    fyne.CanvasObject
+	pos    fyne.Position
+	size   fyne.Size
+	radius float32
+}
+
 var _ glpainter.Painter = (*recordingPainter)(nil)
 
-func (*recordingPainter) Init()                                                                 {}
-func (*recordingPainter) Capture(fyne.Canvas) image.Image                                       { return nil }
-func (*recordingPainter) Clear()                                                                {}
-func (*recordingPainter) Free(fyne.CanvasObject)                                                {}
-func (*recordingPainter) MaxTextureSize() int                                                   { return 0 }
-func (*recordingPainter) Paint(fyne.CanvasObject, fyne.Position, fyne.Size, *internal.ClipItem) {}
-func (*recordingPainter) SetFrameBufferScale(float32)                                           {}
-func (*recordingPainter) SetOutputSize(int, int)                                                {}
-func (*recordingPainter) StartClipping(fyne.Position, fyne.Size)                                {}
-func (*recordingPainter) StopClipping()                                                         {}
-func (*recordingPainter) StartRoundedClip(fyne.Position, fyne.Size, float32) bool               { return true }
-func (*recordingPainter) StopRoundedClip()                                                      {}
+func (*recordingPainter) Init()                           {}
+func (*recordingPainter) Capture(fyne.Canvas) image.Image { return nil }
+func (*recordingPainter) Clear()                          {}
+func (*recordingPainter) Free(fyne.CanvasObject)          {}
+func (*recordingPainter) MaxTextureSize() int             { return 0 }
+func (p *recordingPainter) Paint(obj fyne.CanvasObject, pos fyne.Position, _ fyne.Size, _ *internal.ClipItem) {
+	p.events = append(p.events, paintEvent{kind: "paint", obj: obj, pos: pos})
+}
+func (*recordingPainter) SetFrameBufferScale(float32)            {}
+func (*recordingPainter) SetOutputSize(int, int)                 {}
+func (*recordingPainter) StartClipping(fyne.Position, fyne.Size) {}
+func (*recordingPainter) StopClipping()                          {}
+func (p *recordingPainter) StartRoundedClip(pos fyne.Position, size fyne.Size, radius float32) bool {
+	p.events = append(p.events, paintEvent{kind: "clip", pos: pos, size: size, radius: radius})
+	return true
+}
+func (p *recordingPainter) StopRoundedClip() {
+	p.events = append(p.events, paintEvent{kind: "unclip"})
+}
 
 func (p *recordingPainter) PaintOpaque(pos fyne.Position, size fyne.Size, radius float32) {
 	p.opaque = append(p.opaque, opaqueCall{pos, size, radius})
+}
+
+// TestDecoratedCanvasClipsContentToBody checks that the application content is
+// painted inside the rounded body. Without it, an opaque content background
+// covers the bottom corners of the client-side decorated window.
+func TestDecoratedCanvasClipsContentToBody(t *testing.T) {
+	app := test.NewApp()
+	defer test.NewApp()
+	setDarkTestTheme(app)
+
+	content := buildFakeAppContent()
+	w := &window{title: "Fyne-Enki"}
+	d := newDecoratedWindow(w, content)
+	w.decorations = d
+
+	painter := &recordingPainter{}
+	c := newCanvas()
+	c.context = w
+	c.SetPainter(painter)
+	c.SetPadded(false)
+	c.SetContent(d)
+	c.Resize(fyne.NewSize(900, 620))
+
+	painter.events = nil
+	c.paint(c.Size())
+	clip, unclip, contentPaint := -1, -1, -1
+	wantPos := fyne.NewPos(decorationMargin, decorationMargin)
+	wantSize := fyne.NewSize(900-2*decorationMargin, 620-2*decorationMargin)
+	for i, e := range painter.events {
+		switch {
+		case e.kind == "clip" && clip < 0 && e.pos == wantPos && e.size == wantSize && e.radius == decorationRadius:
+			clip = i
+		case e.kind == "unclip" && clip >= 0 && unclip < 0:
+			unclip = i
+		case e.kind == "paint" && e.obj == content:
+			contentPaint = i
+		}
+	}
+	if clip < 0 || contentPaint < 0 || unclip < 0 {
+		t.Fatalf("not all events recorded: clip=%d paint=%d unclip=%d (events %v)", clip, contentPaint, unclip, painter.events)
+	}
+	if clip > contentPaint || contentPaint > unclip {
+		t.Fatalf("content is not painted inside the rounded clip: clip=%d paint=%d unclip=%d", clip, contentPaint, unclip)
+	}
 }
 
 // TestDecoratedCanvasKeepsBodyOpaque checks that a frame ends with a request to

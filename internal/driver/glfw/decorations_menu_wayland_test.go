@@ -5,6 +5,7 @@ package glfw
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -121,6 +122,47 @@ func TestDecoratedWindowMenuContentReachesBottom(t *testing.T) {
 			r, g, b, a := img.At(x, y).RGBA()
 			if a < 0xFFFF || r < 0xE000 || g > 0x1000 || b > 0x1000 {
 				t.Fatalf("bottom pixel (%d,%d) is rgba(%04x,%04x,%04x,%04x), want opaque red: content does not reach the bottom", x, y, r, g, b, a)
+			}
+		})
+	}
+}
+
+// TestWindowResizeAddsDecorationChrome checks that Window.Resize keeps its
+// meaning (the application content size) when client-side decorations are
+// active: the surface grows by the title bar, menu and shadow margin instead
+// of shrinking the content.
+func TestWindowResizeAddsDecorationChrome(t *testing.T) {
+	app := test.NewApp()
+	defer test.NewApp()
+	setDarkTestTheme(app)
+
+	for _, withMenu := range []bool{true, false} {
+		t.Run(fmt.Sprintf("menu=%v", withMenu), func(t *testing.T) {
+			c := newCanvas()
+			w := &window{title: "Fyne-Enki", canvas: c, decorate: false}
+			c.context = w
+			content := canvas.NewRectangle(color.RGBA{R: 0xFF, A: 0xFF})
+			content.SetMinSize(fyne.NewSize(100, 100))
+			w.appContent = content
+			if withMenu {
+				c.setMenuOverlay(container.NewVBox(widget.NewLabel("File")))
+			}
+
+			d := newDecoratedWindow(w, content)
+			w.decorations = d
+			c.SetPadded(false)
+			c.SetContent(d)
+
+			chrome := w.decorationChrome()
+			if withMenu && chrome.Height <= 0 {
+				t.Fatal("menu decoration chrome has no height")
+			}
+			w.Resize(fyne.NewSize(640, 460))
+			want := fyne.NewSize(640, 460).Add(chrome)
+			// glCanvas.Resize rounds each dimension up at scale 1.
+			want = fyne.NewSize(float32(math.Ceil(float64(want.Width))), float32(math.Ceil(float64(want.Height))))
+			if c.Size() != want {
+				t.Fatalf("canvas size = %v, want content 640x460 + chrome %v = %v", c.Size(), chrome, want)
 			}
 		})
 	}
