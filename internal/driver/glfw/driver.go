@@ -129,9 +129,8 @@ func (d *gLDriver) Run() {
 		return
 	}
 
-	// Ensure lifecycle events run to completion before the app exits
+	// The stopped hook already ran on main at the end of runGL.
 	l, _ := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle)
-	l.WaitForEvents()
 	l.DestroyEventQueue()
 }
 
