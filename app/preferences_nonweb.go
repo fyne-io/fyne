@@ -10,14 +10,6 @@ import (
 	"fyne.io/fyne/v2/internal/repository"
 )
 
-func (p *preferences) storageWriter() (writeSyncCloser, error) {
-	return p.storageWriterForPath(p.storagePath())
-}
-
-func (p *preferences) storageReader() (io.ReadCloser, error) {
-	return p.storageReaderForPath(p.storagePath())
-}
-
 func (*preferences) storageWriterForPath(path string) (writeSyncCloser, error) {
 	err := os.MkdirAll(filepath.Dir(path), repository.PermUserReadWriteExec)
 	if err != nil { // this is not an exists error according to docs
