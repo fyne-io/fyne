@@ -4,6 +4,7 @@ package dialog
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"fyne.io/fyne/v2/storage"
@@ -33,6 +34,29 @@ func TestFavoriteLocations(t *testing.T) {
 
 		if subdir == "" {
 			assert.Equal(t, homeURI.String(), fav.String())
+		}
+	}
+}
+
+func TestFavoriteLocations_SkipsMissingFolders(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+
+	// Desktop is missing. Documents and Downloads, which follow it in the
+	// favorites order, exist and must still be listed.
+	for _, name := range []string{"Documents", "Downloads"} {
+		assert.NoError(t, os.Mkdir(filepath.Join(home, name), 0o755))
+	}
+
+	favoriteLocations, err := getFavoriteLocations()
+	assert.NoError(t, err)
+
+	assert.Contains(t, favoriteLocations, "Home")
+	assert.NotContains(t, favoriteLocations, "Desktop")
+	for _, name := range []string{"Documents", "Downloads"} {
+		if assert.Contains(t, favoriteLocations, name) {
+			assert.Equal(t, storage.NewFileURI(filepath.Join(home, name)).String(), favoriteLocations[name].String())
 		}
 	}
 }
