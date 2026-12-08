@@ -43,6 +43,7 @@ type canvas struct {
 	size           fyne.Size
 	touched        map[int]mobile.Touchable
 	windowHead     *fyne.Container
+	windowHeadBox  *fyne.Container // the head itself, which windowHead is or holds inside padding
 
 	dragOffset     fyne.Position
 	dragStart      fyne.Position
@@ -192,11 +193,35 @@ func (c *canvas) setMenu(menu fyne.CanvasObject) {
 }
 
 func (c *canvas) setWindowHead(head *fyne.Container) {
+	c.windowHeadBox = head
+	c.applyWindowHead()
+}
+
+// applyWindowHead puts the window head on show as the window's padding
+// has it: inside padding of its own if the window is padded. It is called
+// again if the padding changes, so that the two never disagree.
+func (c *canvas) applyWindowHead() {
+	head := c.windowHeadBox
+	if head == nil {
+		return
+	}
 	if c.padded {
 		head = container.NewPadded(head)
 	}
 	c.windowHead = head
 	c.SetMobileWindowHeadTree(head)
+}
+
+// setPadded changes whether the window's content, and its head, have
+// padding around them.
+func (c *canvas) setPadded(padded bool) {
+	if c.padded == padded {
+		return
+	}
+	c.padded = padded
+	c.applyWindowHead()
+	c.sizeContent(c.size) // the content has more room, or less
+	c.SetDirty()
 }
 
 func (c *canvas) sizeContent(size fyne.Size) {
@@ -579,9 +604,6 @@ func (c *canvas) windowHeadIsDisplacing() bool {
 		return false
 	}
 
-	chromeBox := c.windowHead
-	if c.padded {
-		chromeBox, _ = chromeBox.Objects[0].(*fyne.Container) // the padded container
-	}
-	return len(chromeBox.Objects) > 1
+	// the box itself, whatever padding it has been put inside
+	return c.windowHeadBox != nil && len(c.windowHeadBox.Objects) > 1
 }
