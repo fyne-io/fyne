@@ -2,6 +2,7 @@ package painter
 
 import (
 	"bytes"
+	"hash/maphash"
 	"image/color"
 	"image/draw"
 	"maps"
@@ -193,6 +194,7 @@ func CachedFontFace(style fyne.TextStyle, source fyne.Resource, o fyne.CanvasObj
 func ClearFontCache() {
 	fontCache.Clear()
 	fontCustomCache.Clear()
+	parsedFonts.Clear()
 
 	runBufferMut.Lock()
 	clear(shapeCache)
@@ -254,12 +256,18 @@ func DrawStringOffset(dst draw.Image, s string, color color.Color, f shaping.Fon
 }
 
 func loadMeasureFont(data fyne.Resource) *font.Face {
-	loaded, err := font.ParseTTF(bytes.NewReader(data.Content()))
+	content := data.Content()
+	// Keyed by content, as a theme may return a new resource for the same font on each call.
+	key := maphash.Bytes(parsedFontSeed, content)
+	if ft, ok := parsedFonts.Load(key); ok {
+		return font.NewFace(ft)
+	}
+	loaded, err := font.ParseTTF(bytes.NewReader(content))
 	if err != nil {
 		fyne.LogError("font load error", err)
 		return nil
 	}
-
+	parsedFonts.Store(key, loaded.Font)
 	return loaded
 }
 
@@ -648,6 +656,12 @@ type cacheID struct {
 var (
 	fontCache       async.Map[cacheID, *FontCacheItem]
 	fontCustomCache async.Map[fyne.Resource, *FontCacheItem] // for custom resources
+
+	// parsedFonts holds each font resource parsed once. Every style's face list
+	// includes the fallback and emoji fonts, and parsing the emoji font alone
+	// takes several MB, so parsing per style multiplied that.
+	parsedFonts    async.Map[uint64, *font.Font]
+	parsedFontSeed = maphash.MakeSeed()
 )
 
 type noopLogger struct{}
