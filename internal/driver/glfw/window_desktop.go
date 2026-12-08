@@ -411,12 +411,15 @@ func (w *window) resized(_ *glfw.Window, width, height int) {
 }
 
 func (w *window) scaled(_ *glfw.Window, x float32, y float32) {
-	if !build.IsWayland { // other platforms handle this using older APIs
+	if build.IsWayland {
+		w.canvas.texScale = x
+		w.canvas.Refresh(w.canvas.content)
 		return
 	}
-
-	w.canvas.texScale = x
-	w.canvas.Refresh(w.canvas.content)
+	// Reload scale on XWayland.
+	if os.Getenv("WAYLAND_DISPLAY") != "" {
+		w.canvas.reloadScale()
+	}
 }
 
 func (w *window) frameSized(_ *glfw.Window, width, height int) {

@@ -89,6 +89,41 @@ func TestGLDriver_CreateSplashWindow(t *testing.T) {
 	assert.True(t, w.centered)
 }
 
+func TestSystemScaleForWindow_XWayland(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "freebsd" && runtime.GOOS != "openbsd" && runtime.GOOS != "netbsd" {
+		t.Skip("XWayland is only relevant on Linux/BSD")
+	}
+	if build.IsWayland {
+		t.Skip("XWayland detection only applies on the X11 GLFW platform")
+	}
+
+	w := createWindow("Test")
+	defer w.Close()
+
+	dev := &glDevice{}
+
+	oldVal, oldSet := os.LookupEnv("WAYLAND_DISPLAY")
+	defer func() {
+		if oldSet {
+			os.Setenv("WAYLAND_DISPLAY", oldVal)
+		} else {
+			os.Unsetenv("WAYLAND_DISPLAY")
+		}
+	}()
+
+	os.Unsetenv("WAYLAND_DISPLAY")
+	runOnMain(func() {
+		assert.Equal(t, scaleAuto, dev.SystemScaleForWindow(w.window),
+			"without WAYLAND_DISPLAY set, should use scaleAuto (physical DPI detection)")
+	})
+
+	os.Setenv("WAYLAND_DISPLAY", "wayland-0")
+	runOnMain(func() {
+		assert.NotEqual(t, scaleAuto, dev.SystemScaleForWindow(w.window),
+			"with WAYLAND_DISPLAY set, should use GetContentScale() not scaleAuto")
+	})
+}
+
 func TestWindow_MinSize_Fixed(t *testing.T) {
 	w := createWindowWithResizeCallback("Test")
 	r := canvas.NewRectangle(color.White)
