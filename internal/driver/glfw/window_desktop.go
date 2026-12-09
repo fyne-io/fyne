@@ -394,7 +394,15 @@ func (w *window) detectScale() float32 {
 	return getMonitorScale(monitor)
 }
 
-func (w *window) moved(_ *glfw.Window, x, y int) {
+func (w *window) moved(win *glfw.Window, x, y int) {
+	w.movedWithState(win.GetAttrib(glfw.Iconified), x, y)
+}
+
+func (w *window) movedWithState(iconified, x, y int) {
+	// Windows can move a minimized window before delivering the iconify callback.
+	if iconified == glfw.True {
+		return
+	}
 	w.processMoved(x, y)
 }
 
