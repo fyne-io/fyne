@@ -521,6 +521,29 @@ type Scroll struct {
 	scrollEndTimer *time.Timer
 }
 
+// CanScroll returns how much of the passed scroll delta this scroller is able to move by.
+// An axis will be 0 if the Direction does not allow it or the content is already at that limit.
+//
+// Implements: [fyne.PartialScrollable]
+//
+// Since: 2.9
+func (s *Scroll) CanScroll(delta fyne.Delta) fyne.Delta {
+	if s.Content == nil {
+		return fyne.Delta{}
+	}
+
+	size := s.Size()
+	content := s.Content.Size()
+	var can fyne.Delta
+	if s.Direction == ScrollBoth || s.Direction == ScrollHorizontalOnly {
+		can.DX = canScrollAxis(s.Offset.X, delta.DX, size.Width, content.Width)
+	}
+	if s.Direction == ScrollBoth || s.Direction == ScrollVerticalOnly {
+		can.DY = canScrollAxis(s.Offset.Y, delta.DY, size.Height, content.Height)
+	}
+	return can
+}
+
 // CreateRenderer is a private method to Fyne which links this widget to its renderer
 func (s *Scroll) CreateRenderer() fyne.WidgetRenderer {
 	scr := &scrollContainerRenderer{
@@ -679,6 +702,16 @@ func (s *Scroll) scrollTo(contentBounds fyne.Size, deltaX, deltaY float32) bool 
 		f(s.Offset)
 	}
 	return moved
+}
+
+// canScrollAxis returns how much of a scroll delta an offset along one axis has room for.
+func canScrollAxis(offset, delta, outer, inner float32) float32 {
+	if inner <= outer {
+		return 0
+	}
+
+	// a scroll delta moves against the finger, hence the negation
+	return offset - computeOffset(offset, -delta, outer, inner)
 }
 
 func computeOffset(start, delta, outerWidth, innerWidth float32) float32 {

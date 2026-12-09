@@ -530,22 +530,10 @@ func (*driver) scrollCanvas(w *window, e mouse.ScrollEvent) {
 	pos := fyne.NewPos(scale.ToFyneCoordinate(w.canvas, int(e.X)),
 		scale.ToFyneCoordinate(w.canvas, int(e.Y))+tapYOffset)
 
-	co, objPos, _ := w.canvas.findObjectAtPositionMatching(pos, func(object fyne.CanvasObject) bool {
-		_, ok := object.(fyne.Scrollable)
-		return ok
-	})
-
-	wid, ok := co.(fyne.Scrollable)
-	if !ok {
-		return
-	}
-
-	wid.Scrolled(&fyne.ScrollEvent{
-		PointEvent: fyne.PointEvent{
-			Position:         objPos,
-			AbsolutePosition: pos,
-		},
-		Scrolled: fyne.NewDelta(0, e.ScrollY*common.ScrollSpeed),
+	delta := fyne.NewDelta(0, e.ScrollY*common.ScrollSpeed)
+	intdriver.SendScroll(pos, delta, func(test func(fyne.CanvasObject) bool) (fyne.CanvasObject, fyne.Position) {
+		co, objPos, _ := w.canvas.findObjectAtPositionMatching(pos, test)
+		return co, objPos
 	})
 }
 

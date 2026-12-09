@@ -251,7 +251,10 @@ func TestScroll(t *testing.T) {
 	assert.Nil(t, s.event, "nothing happens if no scrollable was found at position")
 
 	test.Scroll(c, fyne.NewPos(15, 15), 17, 42)
-	assert.Equal(t, &fyne.ScrollEvent{Scrolled: fyne.NewDelta(17, 42)}, s.event)
+	assert.Equal(t, &fyne.ScrollEvent{
+		PointEvent: fyne.PointEvent{AbsolutePosition: fyne.NewPos(15, 15), Position: fyne.NewPos(5, 5)},
+		Scrolled:   fyne.NewDelta(17, 42),
+	}, s.event)
 }
 
 func readMarkup(t *testing.T, path string) string {
