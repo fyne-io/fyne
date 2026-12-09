@@ -378,10 +378,13 @@ func getFavoriteLocations() (map[string]fyne.ListableURI, error) {
 	favoriteLocations := map[string]fyne.ListableURI{"Home": home}
 	for _, favName := range getFavoritesOrder() {
 		uri, err1 := getFavoriteLocation(homeURI, favName)
+		// getFavoriteLocation may return a fallback URI together with an
+		// error, so keep the error even when the fallback is used.
+		// Only the first error is returned.
+		if err1 != nil && err == nil {
+			err = err1
+		}
 		if uri == nil {
-			if err1 != nil {
-				err = err1
-			}
 			continue
 		}
 
@@ -392,7 +395,9 @@ func getFavoriteLocations() (map[string]fyne.ListableURI, error) {
 
 		listURI, err1 := storage.ListerForURI(uri)
 		if err1 != nil {
-			err = err1
+			if err == nil {
+				err = err1
+			}
 			continue
 		}
 		favoriteLocations[favName] = listURI
