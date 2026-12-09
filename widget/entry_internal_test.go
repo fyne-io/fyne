@@ -571,3 +571,17 @@ func TestEntry_Resize_CursorFollowsWrap(t *testing.T) {
 
 	assert.NotZero(t, wrapped, "no width wrapped the text, so the cursor never had to move")
 }
+
+func TestEntry_SingleLineNeverScrollsVertically(t *testing.T) {
+	single := NewEntry()
+	single.SetText("some text that is far too long to fit in the entry")
+	multi := NewMultiLineEntry()
+	test.NewTempWindow(t, single).Resize(fyne.NewSize(100, 40))
+	test.NewTempWindow(t, multi).Resize(fyne.NewSize(100, 200))
+
+	assert.Equal(t, fyne.ScrollHorizontalOnly, single.scroller.Direction)
+	assert.Equal(t, fyne.NewDelta(-10, 0), single.scroller.CanScroll(fyne.NewDelta(-10, 0)))
+	assert.Equal(t, fyne.Delta{}, single.scroller.CanScroll(fyne.NewDelta(0, -10)))
+	assert.Equal(t, fyne.Delta{}, single.scroller.CanScroll(fyne.NewDelta(0, 10)))
+	assert.Equal(t, fyne.ScrollBoth, multi.scroller.Direction)
+}

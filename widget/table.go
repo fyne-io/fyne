@@ -1790,6 +1790,15 @@ func newClip(t *Table, o fyne.CanvasObject) *clip {
 	return c
 }
 
+// CanScroll stops the clip, which never scrolls, from taking scroll events that a parent could use.
+// It does claim the gesture while a header divider is being dragged, so that resizing is not turned into a scroll.
+func (c *clip) CanScroll(delta fyne.Delta) fyne.Delta {
+	if c.t.dragCol != noCellMatch || c.t.dragRow != noCellMatch {
+		return delta
+	}
+	return fyne.Delta{}
+}
+
 func (c *clip) DragEnd() {
 	c.t.DragEnd()
 	c.t.dragCol = noCellMatch

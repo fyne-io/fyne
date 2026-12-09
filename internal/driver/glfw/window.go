@@ -686,25 +686,19 @@ func (w *window) waitForDoubleTapEnded(co fyne.CanvasObject, ev *fyne.PointEvent
 }
 
 func (w *window) processMouseScrolled(xoff float64, yoff float64) {
-	mousePos := w.mousePos
-	co, pos, _ := w.findObjectAtPositionMatching(w.canvas, mousePos, func(object fyne.CanvasObject) bool {
-		_, ok := object.(fyne.Scrollable)
-		return ok
-	})
-	if wid, ok := co.(fyne.Scrollable); ok {
-		if math.Abs(xoff) >= common.ScrollAccelerateCutoff {
-			xoff *= common.ScrollAccelerateRate
-		}
-		if math.Abs(yoff) >= common.ScrollAccelerateCutoff {
-			yoff *= common.ScrollAccelerateRate
-		}
-
-		ev := &fyne.ScrollEvent{}
-		ev.Scrolled = fyne.NewDelta(float32(xoff)*common.ScrollSpeed, float32(yoff)*common.ScrollSpeed)
-		ev.Position = pos
-		ev.AbsolutePosition = mousePos
-		wid.Scrolled(ev)
+	if math.Abs(xoff) >= common.ScrollAccelerateCutoff {
+		xoff *= common.ScrollAccelerateRate
 	}
+	if math.Abs(yoff) >= common.ScrollAccelerateCutoff {
+		yoff *= common.ScrollAccelerateRate
+	}
+
+	mousePos := w.mousePos
+	delta := fyne.NewDelta(float32(xoff)*common.ScrollSpeed, float32(yoff)*common.ScrollSpeed)
+	driver.SendScroll(mousePos, delta, func(test func(fyne.CanvasObject) bool) (fyne.CanvasObject, fyne.Position) {
+		co, pos, _ := w.findObjectAtPositionMatching(w.canvas, mousePos, test)
+		return co, pos
+	})
 }
 
 func (w *window) capturesTab(modifier fyne.KeyModifier) bool {
