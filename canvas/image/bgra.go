@@ -1,3 +1,4 @@
+// Package image provides some optimised image code that is useful in improving performance for some apps.
 package image
 
 import (
@@ -41,6 +42,6 @@ func (b *BGRA) Bounds() image.Rectangle {
 }
 
 // ColorModel returns the image's color model.
-func (b *BGRA) ColorModel() color.Model {
+func (*BGRA) ColorModel() color.Model {
 	return color.RGBAModel
 }
