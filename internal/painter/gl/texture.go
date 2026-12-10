@@ -9,6 +9,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	image2 "fyne.io/fyne/v2/canvas/image"
 	"fyne.io/fyne/v2/internal/cache"
 	paint "fyne.io/fyne/v2/internal/painter"
 	"fyne.io/fyne/v2/internal/painter/geom"
@@ -133,6 +134,22 @@ func (p *painter) imgToTexture(img image.Image, textureFilter canvas.ImageScale)
 		)
 		p.logError()
 		return texture
+	case *image2.BGRA:
+		size := i.Rect.Size()
+		if len(i.Pix) == 0 || size.X <= 0 || size.Y <= 0 { // image is empty
+			return noTexture
+		}
+		ctx, ok := p.ctx.(bgraContext)
+		if !ok || i.Stride != 4*size.X {
+			rgba := image.NewRGBA(image.Rectangle{Max: size})
+			bgraToRGBA(rgba.Pix, i, i.Rect)
+			return p.imgToTexture(rgba, textureFilter)
+		}
+
+		texture := p.newTexture(textureFilter)
+		ctx.TexImageBGRA2D(texture2D, 0, size.X, size.Y, i.Opaque, i.Pix[:size.Y*i.Stride])
+		p.logError()
+		return texture
 	case *image.RGBA:
 		if len(i.Pix) == 0 { // image is empty
 			return noTexture
@@ -193,25 +210,73 @@ func (p *painter) updateImageTexture(img *canvas.Image, dirty image.Rectangle) b
 		return true
 	}
 
-	var pix []uint8
-	if rgba, ok := src.(*image.RGBA); ok && dirty.Dx() == bounds.Dx() && rgba.Stride == 4*bounds.Dx() {
-		pix = rgba.Pix[rgba.PixOffset(dirty.Min.X, dirty.Min.Y):][:dirty.Dy()*rgba.Stride] // whole rows need no copy
-	} else {
-		part := &image.RGBA{Rect: dirty, Stride: 4 * dirty.Dx()}
-		if size := part.Stride * dirty.Dy(); cap(p.pixels) < size {
-			p.pixels = make([]uint8, size)
-		}
-		part.Pix = p.pixels[:part.Stride*dirty.Dy()]
-		draw.Draw(part, dirty, src, dirty.Min, draw.Src)
-		pix = part.Pix
-	}
-
 	p.ctx.ActiveTexture(texture0)
 	p.ctx.BindTexture(texture2D, Texture(texture))
-	p.ctx.TexSubImage2D(texture2D, 0, dirty.Min.X-bounds.Min.X, dirty.Min.Y-bounds.Min.Y, dirty.Dx(), dirty.Dy(),
-		colorFormatRGBA, unsignedByte, pix)
+	x, y := dirty.Min.X-bounds.Min.X, dirty.Min.Y-bounds.Min.Y
+	wholeRows := dirty.Dx() == bounds.Dx() // of an image without padding these need no copy
+	rowSize := 4 * dirty.Dx()
+
+	switch i := src.(type) {
+	case *image2.BGRA:
+		first := y*i.Stride + 4*x
+		if ctx, ok := p.ctx.(bgraContext); !ok {
+			pix := p.uploadBuffer(rowSize * dirty.Dy())
+			bgraToRGBA(pix, i, dirty)
+			p.ctx.TexSubImage2D(texture2D, 0, x, y, dirty.Dx(), dirty.Dy(), colorFormatRGBA, unsignedByte, pix)
+		} else if wholeRows && i.Stride == rowSize {
+			ctx.TexSubImageBGRA2D(texture2D, 0, x, y, dirty.Dx(), dirty.Dy(), i.Pix[first:][:dirty.Dy()*rowSize])
+		} else {
+			pix := p.uploadBuffer(rowSize * dirty.Dy())
+			for row := 0; row < dirty.Dy(); row++ {
+				copy(pix[row*rowSize:][:rowSize], i.Pix[first+row*i.Stride:])
+			}
+			ctx.TexSubImageBGRA2D(texture2D, 0, x, y, dirty.Dx(), dirty.Dy(), pix)
+		}
+	case *image.RGBA:
+		if !wholeRows || i.Stride != rowSize {
+			p.uploadConverted(src, dirty, x, y)
+			break
+		}
+		pix := i.Pix[i.PixOffset(dirty.Min.X, dirty.Min.Y):][:dirty.Dy()*rowSize]
+		p.ctx.TexSubImage2D(texture2D, 0, x, y, dirty.Dx(), dirty.Dy(), colorFormatRGBA, unsignedByte, pix)
+	default:
+		p.uploadConverted(src, dirty, x, y)
+	}
 	p.logError()
 	return true
+}
+
+// uploadConverted draws the region dirty of src as premultiplied RGBA pixels
+// and uploads them to (x, y) in the texture that is bound.
+func (p *painter) uploadConverted(src image.Image, dirty image.Rectangle, x, y int) {
+	part := &image.RGBA{Rect: dirty, Stride: 4 * dirty.Dx()}
+	part.Pix = p.uploadBuffer(part.Stride * dirty.Dy())
+	draw.Draw(part, dirty, src, dirty.Min, draw.Src)
+	p.ctx.TexSubImage2D(texture2D, 0, x, y, dirty.Dx(), dirty.Dy(), colorFormatRGBA, unsignedByte, part.Pix)
+}
+
+// uploadBuffer returns size bytes for pixels on their way to a texture. They
+// are those of the last call.
+func (p *painter) uploadBuffer(size int) []uint8 {
+	if cap(p.pixels) < size {
+		p.pixels = make([]uint8, size)
+	}
+	return p.pixels[:size]
+}
+
+// bgraToRGBA writes the pixels in the region r of src to dst in red, green,
+// blue, alpha order, as rows without padding.
+func bgraToRGBA(dst []uint8, src *image2.BGRA, r image.Rectangle) {
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		row := src.Pix[(y-src.Rect.Min.Y)*src.Stride+(r.Min.X-src.Rect.Min.X)*4:][:r.Dx()*4]
+		for i := 0; i < len(row); i += 4 {
+			dst[0], dst[1], dst[2], dst[3] = row[i+2], row[i+1], row[i], row[i+3]
+			if src.Opaque {
+				dst[3] = 0xff
+			}
+			dst = dst[4:]
+		}
+	}
 }
 
 func (p *painter) newGlLinearGradientTexture(obj fyne.CanvasObject) Texture {

@@ -66,7 +66,7 @@ type painter struct {
 	shaderPrograms      map[string]*shaderState // lazily compiled programs for user shaders, keyed by Shader.Name
 	stats               drawStats               // FYNE_GL_DEBUG counters
 	texScale            float32
-	pixels              []uint8   // updateImageTexture's upload buffer, reused
+	pixels              []uint8   // uploadBuffer's pixels, reused
 	vertices            []float32 // updateBuffer's upload buffer, reused
 	viewportOffsetY     int       // y of the viewport within the framebuffer (GL origin)
 }
