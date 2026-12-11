@@ -230,6 +230,12 @@ func (p *painter) updateImageTexture(img *canvas.Image, dirty image.Rectangle) b
 			for row := 0; row < dirty.Dy(); row++ {
 				copy(pix[row*rowSize:][:rowSize], i.Pix[first+row*i.Stride:])
 			}
+			if i.Opaque && i.Stride != 4*bounds.Dx() {
+				// The texture of padded rows was made from converted pixels, force 0xff Alpha.
+				for a := 3; a < len(pix); a += 4 {
+					pix[a] = 0xff
+				}
+			}
 			ctx.TexSubImageBGRA2D(texture2D, 0, x, y, dirty.Dx(), dirty.Dy(), pix)
 		}
 	case *image.RGBA:

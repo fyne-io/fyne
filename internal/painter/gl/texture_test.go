@@ -194,6 +194,18 @@ func TestPainter_updateImageTexture_BGRA(t *testing.T) {
 		assert.Len(t, ctx.data, 32)
 	})
 
+	t.Run("padded rows that are opaque", func(t *testing.T) {
+		padded := testBGRA(20)
+		padded.Opaque = true
+		img.Image = padded
+		defer func() { img.Image = pixels }()
+
+		assert.True(t, p.updateImageTexture(img, image.Rect(11, 11, 13, 13)))
+		assert.True(t, ctx.bgra)
+		assert.Equal(t, []uint8{24, 25, 26, 0xff, 28, 29, 30, 0xff, 44, 45, 46, 0xff, 48, 49, 50, 0xff}, ctx.data)
+		assert.Equal(t, uint8(27), padded.Pix[27], "the pixels of the image are left alone")
+	})
+
 	t.Run("converted for a context that cannot take them", func(t *testing.T) {
 		plain := &subImageContext{}
 		p := &painter{ctx: plain, imageSizes: sizes}
