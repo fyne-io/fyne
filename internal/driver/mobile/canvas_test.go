@@ -239,6 +239,47 @@ func Test_canvas_InteractiveArea(t *testing.T) {
 	})
 }
 
+func Test_canvas_PaddingChangedAfterWindowHead(t *testing.T) {
+	c := newCanvas(fyne.CurrentDevice()).(*canvas)
+	content := fynecanvas.NewRectangle(color.Black)
+	c.SetContent(content)
+	c.Resize(fyne.NewSize(200, 300))
+
+	menu := fynecanvas.NewRectangle(color.Black)
+	menu.SetMinSize(fyne.NewSize(17, 17))
+	title := fynecanvas.NewRectangle(color.Black)
+	title.SetMinSize(fyne.NewSize(42, 20))
+	c.setWindowHead(container.NewHBox(menu, title)) // a title bar, while the window is padded
+	c.sizeContent(c.Size())
+
+	paddedPos, paddedSize := c.InteractiveArea()
+	assert.Equal(t, 20+2*theme.Padding(), paddedPos.Y)
+	assert.Equal(t, fyne.NewSize(200-2*theme.Padding(), paddedSize.Height-2*theme.Padding()), content.Size())
+
+	// the head was made for a padded window: taking the padding away must
+	// not leave the two disagreeing about what the head is made of
+	c.setPadded(false)
+	pos, size := c.InteractiveArea()
+	assert.Equal(t, float32(20), pos.Y, "the head should have lost its padding with the window")
+	assert.Equal(t, paddedSize.Height+2*theme.Padding(), size.Height)
+	assert.Equal(t, size, content.Size(), "the content should fill the room the padding took")
+	assert.True(t, c.windowHeadIsDisplacing())
+
+	// and back again, which is where a head made unpadded used to crash
+	c.setPadded(true)
+	pos, size = c.InteractiveArea()
+	assert.Equal(t, paddedPos, pos)
+	assert.Equal(t, paddedSize, size)
+	assert.Equal(t, fyne.NewSize(200-2*theme.Padding(), paddedSize.Height-2*theme.Padding()), content.Size())
+
+	// a head with only the menu button in it hovers over the content, padded or not
+	c.setWindowHead(container.NewHBox(menu))
+	c.setPadded(false)
+	assert.False(t, c.windowHeadIsDisplacing())
+	c.setPadded(true)
+	assert.False(t, c.windowHeadIsDisplacing())
+}
+
 func Test_canvas_PixelCoordinateAtPosition(t *testing.T) {
 	c := newCanvas(fyne.CurrentDevice()).(*canvas)
 

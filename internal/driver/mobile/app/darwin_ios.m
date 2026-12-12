@@ -38,6 +38,21 @@ static BOOL usesSceneLifecycle(void) {
 	return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"UIApplicationSceneManifest"] != nil;
 }
 
+// reportSize tells Go how large the app's view is, in pixels, as it is on
+// screen now: wider than tall when the device is held sideways.
+static void reportSize(UIView *view) {
+	CGSize shape = view.window != nil ? view.window.bounds.size : view.bounds.size;
+	if (shape.width <= 0 || shape.height <= 0) {
+		// nothing is on screen yet: the screen itself, held upright, will do until it is
+		CGSize screen = [UIScreen mainScreen].nativeBounds.size;
+		updateConfig((int)screen.width, (int)screen.height);
+		return;
+	}
+
+	CGFloat scale = [UIScreen mainScreen].nativeScale;
+	updateConfig((int)lround(shape.width * scale), (int)lround(shape.height * scale));
+}
+
 @implementation GoAppAppDelegate
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     int scale = 1;
@@ -69,9 +84,7 @@ static BOOL usesSceneLifecycle(void) {
 	[self.window makeKeyAndVisible];
 
     // update insets once key window is set
-    CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
-	updateConfig((int)size.width, (int)size.height, orientation);
+	reportSize(self.controller.view);
 }
 
 - (UISceneConfiguration *)application:(UIApplication *)application configurationForConnectingSceneSession:(UISceneSession *)connectingSceneSession options:(UISceneConnectionOptions *)options {
@@ -209,9 +222,7 @@ static BOOL usesSceneLifecycle(void) {
 	}
 	setScreen(scale);
 
-	CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
-	updateConfig((int)size.width, (int)size.height, orientation);
+	reportSize(self.view);
 
     self.glview.enableSetNeedsDisplay = NO;
     CADisplayLink* displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(render:)];
@@ -222,10 +233,15 @@ static BOOL usesSceneLifecycle(void) {
 	[coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> context) {
 		// TODO(crawshaw): come up with a plan to handle animations.
 	} completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
-		UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
-		CGSize size = [UIScreen mainScreen].nativeBounds.size;
-		updateConfig((int)size.width, (int)size.height, orientation);
+		reportSize(self.view);
 	}];
+}
+
+- (void)viewDidLayoutSubviews {
+	[super viewDidLayoutSubviews];
+
+	// the view has changed shape, as it does when the device is turned
+	reportSize(self.view);
 }
 
 - (void)render:(CADisplayLink*)displayLink {
@@ -269,26 +285,20 @@ static void sendTouches(int change, NSSet* touches) {
 - (void) traitCollectionDidChange: (UITraitCollection *) previousTraitCollection {
     [super traitCollectionDidChange: previousTraitCollection];
 
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
-	CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	updateConfig((int)size.width, (int)size.height, orientation);
+	reportSize(self.view);
 }
 
 - (void)keyboardWillShow:(NSNotification *)note {
     CGSize keyboardSize = [[[note userInfo] objectForKey:UIKeyboardFrameEndUserInfoKey] CGRectValue].size;
     keyboardHeight = keyboardSize.height;
 
-    CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
-	updateConfig((int)size.width, (int)size.height, orientation);
+	reportSize(self.view);
 }
 
 - (void)keyboardWillHide:(NSNotification *)note {
     keyboardHeight = 0;
 
-    CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
-	updateConfig((int)size.width, (int)size.height, orientation);
+	reportSize(self.view);
 }
 
 @end
