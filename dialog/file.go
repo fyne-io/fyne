@@ -387,14 +387,26 @@ func getFavoriteLocations() (map[string]fyne.ListableURI, error) {
 	favoriteLocations := map[string]fyne.ListableURI{"Home": home}
 	for _, favName := range getFavoritesOrder() {
 		uri, err1 := getFavoriteLocation(homeURI, favName)
-		if err != nil {
+		// getFavoriteLocation may return a fallback URI together with an
+		// error, so keep the error even when the fallback is used.
+		// Only the first error is returned.
+		if err1 != nil && err == nil {
 			err = err1
+		}
+		if uri == nil {
+			continue
+		}
+
+		// A favorite folder that does not exist is simply not shown.
+		if exists, _ := storage.Exists(uri); !exists {
 			continue
 		}
 
 		listURI, err1 := storage.ListerForURI(uri)
 		if err1 != nil {
-			err = err1
+			if err == nil {
+				err = err1
+			}
 			continue
 		}
 		favoriteLocations[favName] = listURI
