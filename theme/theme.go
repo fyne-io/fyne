@@ -355,6 +355,19 @@ func selectionColorNamed(name string) color.NRGBA {
 	return colorLightSelectionBlue
 }
 
+func init() {
+	internaltheme.ReloadSystem = reloadSystemTheme
+}
+
+// reloadSystemTheme picks up changes to the user's theme file after the default theme was first set up.
+func reloadSystemTheme() {
+	if defaultTheme == nil {
+		return // not loaded yet, the first DefaultTheme call will read the current file
+	}
+
+	systemTheme = setupSystemTheme(defaultTheme)
+}
+
 func setupDefaultTheme() fyne.Theme {
 	theme := &builtinTheme{variant: internaltheme.VariantNameUserPreference}
 	theme.initFonts()
