@@ -3,6 +3,7 @@ package embedded
 import (
 	"image"
 	"math"
+	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -19,7 +20,9 @@ type noosDriver struct {
 	render func(image.Image)
 	run    func(func())
 	size   func() fyne.Size
-	done   bool
+
+	quit     chan struct{}
+	quitOnce sync.Once
 
 	wins    []fyne.Window
 	current int
@@ -73,8 +76,10 @@ func (n *noosDriver) doRun() {
 		n.renderWindow(w)
 	}
 
-	for !n.done {
+	for {
 		select {
+		case <-n.quit:
+			return
 		case fn := <-n.queue:
 			fn.f()
 			if fn.done != nil {
@@ -82,9 +87,9 @@ func (n *noosDriver) doRun() {
 			}
 		case e := <-n.events:
 			if e == nil {
-				// closing
+				// the event source is closed, so we are done
 				n.Quit()
-				continue
+				return
 			}
 
 			w, _ := n.wins[n.current].(*noosWindow)
@@ -186,12 +191,11 @@ func (n *noosDriver) handleTouchUp(ev *embedded.TouchUpEvent, w *noosWindow) {
 	n.renderWindow(w)
 }
 
+// Quit stops the run loop. It may be called more than once and from any goroutine.
 func (n *noosDriver) Quit() {
-	n.done = true
-
-	go func() {
-		n.queue <- funcData{f: func() {}}
-	}()
+	n.quitOnce.Do(func() {
+		close(n.quit)
+	})
 }
 
 func (*noosDriver) StartAnimation(*fyne.Animation) {
@@ -213,11 +217,20 @@ func (n *noosDriver) DoFromGoroutine(fn func(), wait bool) {
 		async.EnsureNotMain(func() {
 			done := make(chan struct{})
 
-			n.queue <- funcData{f: fn, done: done}
-			<-done
+			select {
+			case n.queue <- funcData{f: fn, done: done}:
+				<-done
+			case <-n.quit:
+				fn() // nothing is reading the queue any more, so run it here
+			}
 		})
-	} else {
-		n.queue <- funcData{f: fn}
+		return
+	}
+
+	select {
+	case n.queue <- funcData{f: fn}:
+	case <-n.quit:
+		fn()
 	}
 }
 
@@ -232,6 +245,7 @@ func NewNoOSDriver(render func(img image.Image), run func(func()), events chan e
 	return &noosDriver{
 		events: events, queue: make(chan funcData), size: size,
 		render: render, run: run, wins: make([]fyne.Window, 0),
+		quit: make(chan struct{}),
 	}
 }
 
