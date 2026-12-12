@@ -2042,6 +2042,11 @@ func (r *entryContentRenderer) updateScrollDirections() {
 	default: // fyne.TextWrapBreak, fyne.TextWrapWord
 		r.content.scroll.Direction = widget.ScrollVerticalOnly
 	}
+
+	// a single line can never scroll vertically, so leave that to any scroller we are inside
+	if !r.content.entry.MultiLine && r.content.scroll.Direction == widget.ScrollBoth {
+		r.content.scroll.Direction = widget.ScrollHorizontalOnly
+	}
 }
 
 // getTextWhitespaceRegion returns the start/end markers for selection highlight on starting from col

@@ -332,6 +332,23 @@ func (c *canvas) tapMove(pos fyne.Position, tapID int,
 			_, ok := object.(fyne.Draggable)
 			return ok
 		})
+		// a scroller that cannot move the way this drag is going passes it to one that can
+		main := fyne.Delta{DY: deltaY} // the gesture is given out by the axis it mostly moves along
+		if math.Abs(float64(deltaX)) > math.Abs(float64(deltaY)) {
+			main = fyne.Delta{DX: deltaX}
+		}
+		if partial, ok := co.(fyne.PartialScrollable); ok && partial.CanScroll(main).IsZero() {
+			scroller, scrollerPos, _ := c.findObjectAtPositionMatching(pressPos, func(object fyne.CanvasObject) bool {
+				if _, ok := object.(fyne.Draggable); !ok {
+					return false
+				}
+				partial, ok := object.(fyne.PartialScrollable)
+				return ok && !partial.CanScroll(main).IsZero()
+			})
+			if scroller != nil {
+				co, objPos = scroller, scrollerPos
+			}
+		}
 		drag, ok := co.(fyne.Draggable)
 		if !ok {
 			return

@@ -81,6 +81,17 @@ type Scrollable interface {
 	Scrolled(*ScrollEvent)
 }
 
+// PartialScrollable describes a [Scrollable] widget that can become not-scrollable at certain times.
+// This can be helpful for a widget that can only scroll in some directions, or that can hit a scroll limit.
+//
+// Since: 2.9
+type PartialScrollable interface {
+	Scrollable
+	// CanScroll is passed the delta of a scroll, as it would be in a [ScrollEvent], and returns how much of it
+	// this widget is able to scroll by. An axis that returns 0 can be offered to a parent instead.
+	CanScroll(Delta) Delta
+}
+
 // SecondaryTappable describes a [CanvasObject] that can be right-clicked or long-tapped.
 type SecondaryTappable interface {
 	TappedSecondary(*PointEvent)
