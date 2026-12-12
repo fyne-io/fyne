@@ -30,7 +30,7 @@ func TestQuotePowerShell(t *testing.T) {
 func TestNotificationTemplate_Quoted(t *testing.T) {
 	payload := `x" + $(calc.exe) + '; calc.exe; '`
 	script := fmt.Sprintf(notificationTemplate, quotePowerShell("title"), quotePowerShell(payload),
-		quotePowerShell("file:///icon.png"), false, quotePowerShell("app.id"))
+		quotePowerShell("file:///icon.png"), quotePowerShell("app.id"))
 
 	assert.True(t, strings.Contains(script, `$content = 'x" + $(calc.exe) + ''; calc.exe; '''`+"\n"))
 	assert.NotContains(t, script, "%!")
