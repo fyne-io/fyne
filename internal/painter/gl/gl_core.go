@@ -114,6 +114,10 @@ func (*coreContext) BlendFunc(srcFactor, destFactor uint32) {
 	gl.BlendFunc(srcFactor, destFactor)
 }
 
+func (*coreContext) BlendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha uint32) {
+	gl.BlendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha)
+}
+
 func (*coreContext) BufferData(target uint32, points []float32, usage uint32) {
 	// gl.Ptr would box the slice into an interface, an allocation per draw.
 	gl.BufferData(target, 4*len(points), unsafe.Pointer(unsafe.SliceData(points)), usage) //gosec:disable G103 -- GL reads the data before this returns
@@ -269,6 +273,31 @@ func (*coreContext) ReadPixels(x, y, width, height int, colorFormat, typ uint32,
 
 func (*coreContext) Scissor(x, y, w, h int32) {
 	gl.Scissor(x, y, w, h)
+}
+
+// HasStencil reports whether the framebuffer we draw on has a stencil buffer.
+func (*coreContext) HasStencil() bool {
+	var bits int32
+	gl.GetIntegerv(gl.STENCIL_BITS, &bits)
+	return bits > 0
+}
+
+// StencilWrite prepares the stencil buffer to receive a clip shape at ref.
+func (*coreContext) StencilWrite(ref int32) {
+	gl.Enable(gl.STENCIL_TEST)
+	gl.StencilFunc(gl.ALWAYS, ref, 0xff)
+	gl.StencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
+}
+
+// StencilTest starts clipping the following draws to the marked shape.
+func (*coreContext) StencilTest() {
+	gl.StencilFunc(gl.EQUAL, 1, 0xff)
+	gl.StencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
+}
+
+// StencilOff stops clipping with the stencil buffer.
+func (*coreContext) StencilOff() {
+	gl.Disable(gl.STENCIL_TEST)
 }
 
 func (*coreContext) ShaderSource(shader Shader, source string) {

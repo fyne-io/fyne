@@ -118,16 +118,34 @@ func (c *glCanvas) Resize(size fyne.Size) {
 	content := c.content
 	contentSize := c.contentSize(nearestSize)
 	contentPos := c.contentPos()
-	menu := c.menu
-	menuHeight := c.menuHeight()
 
 	content.Resize(contentSize)
 	content.Move(contentPos)
 
-	if menu != nil {
-		menu.Refresh()
-		menu.Resize(fyne.NewSize(nearestSize.Width, menuHeight))
+	c.layoutMenu(nearestSize)
+}
+
+// layoutMenu places the main menu bar. With client-side decorations it must be
+// drawn inside the opaque body, under the title bar; otherwise it is the usual
+// full-width bar at the top of the canvas. The decorated window reserves the
+// same height with a spacer, so the application content stays below it.
+func (c *glCanvas) layoutMenu(size fyne.Size) {
+	menu := c.menu
+	if menu == nil {
+		return
 	}
+	menu.Refresh()
+
+	if w, ok := c.context.(*window); ok && w.needsDecorations() {
+		if pos, area, ok := w.canvasMenuArea(); ok {
+			menu.Move(pos)
+			menu.Resize(area)
+			return
+		}
+	}
+
+	menu.Move(fyne.NewPos(0, 0))
+	menu.Resize(fyne.NewSize(size.Width, c.menuBarHeight()))
 }
 
 func (c *glCanvas) Scale() float32 {
@@ -196,12 +214,22 @@ func (c *glCanvas) applyContent(content fyne.CanvasObject) {
 func (c *glCanvas) buildMenu(w *window, m *fyne.MainMenu) {
 	c.setMenuOverlay(nil)
 	if m == nil {
+		if w.needsDecorations() {
+			w.SetContent(w.appContent) // drop the menu spacer from the decorated body
+		}
 		return
 	}
 	if build.HasNativeMenu {
 		setupNativeMenu(w, m)
-	} else {
-		c.setMenuOverlay(buildMenuOverlay(m, w))
+		return
+	}
+
+	c.setMenuOverlay(buildMenuOverlay(m, w))
+	if w.needsDecorations() {
+		// Rebuild the decorated body so the menu spacer appears (or changes
+		// height) under the title bar. The menu object itself is still rendered
+		// by the canvas menu tree.
+		w.SetContent(w.appContent)
 	}
 }
 
@@ -230,12 +258,23 @@ func (c *glCanvas) contentSize(canvasSize fyne.Size) fyne.Size {
 	return contentSize
 }
 
+func (c *glCanvas) menuBarHeight() float32 {
+	if c.menu == nil {
+		return 0
+	}
+	return c.menu.MinSize().Height
+}
+
 func (c *glCanvas) menuHeight() float32 {
 	if c.menu == nil {
 		return 0 // no menu or native menu -> does not consume space on the canvas
 	}
-
-	return c.menu.MinSize().Height
+	if w, ok := c.context.(*window); ok && w.needsDecorations() {
+		// The menu is inside the decorated body: its height is already part of
+		// the decoration's MinSize and must not be added a second time.
+		return 0
+	}
+	return c.menuBarHeight()
 }
 
 func (c *glCanvas) overlayChanged() {
@@ -249,8 +288,30 @@ func (c *glCanvas) paint(size fyne.Size) {
 	}
 	c.Painter().Clear()
 
+	bodyPos, bodyArea, bodyRadius, decorated := c.decoratedBody()
+	var decoratedBody, decoratedOverlay fyne.CanvasObject
+	if decorated {
+		if w, ok := c.context.(*window); ok {
+			decoratedBody, decoratedOverlay = w.decoratedBodyParts()
+		}
+	}
+	stopAt := decoratedBody
+	if decoratedOverlay != nil {
+		stopAt = decoratedOverlay
+	}
+	rounded := false
 	paint := func(node *common.RenderCacheNode, pos fyne.Position) {
 		obj := node.Obj()
+		if decoratedBody != nil && obj == decoratedBody {
+			// Everything inside the body must stay inside the rounded shape:
+			// title bar, menu spacer, application content and the resize zones.
+			// Some widgets (a Scroll with ScrollNone, a background image larger
+			// than the window) paint outside their own bounds, so clipping only
+			// the application content node is not enough.
+			if c.Painter().StartRoundedClip(bodyPos, bodyArea, bodyRadius) {
+				rounded = true
+			}
+		}
 		if node.IsClip() {
 			inner := clips.Push(pos, obj.Size())
 			c.Painter().StartClipping(inner.Rect())
@@ -270,16 +331,61 @@ func (c *glCanvas) paint(size fyne.Size) {
 			}
 		}
 
+		if rounded && node.Obj() == stopAt {
+			c.Painter().StopRoundedClip()
+			rounded = false
+		}
+
 		if build.Mode == fyne.BuildDebug {
 			c.DrawDebugOverlay(node.Obj(), pos, size, clips.Top())
 		}
 	}
-	c.WalkTrees(paint, afterPaint)
+	c.WalkContentTrees(paint, afterPaint)
+	if decorated {
+		c.paintDecoratedOverlays(paint, afterPaint, bodyPos, bodyArea, bodyRadius)
+	} else {
+		c.WalkOverlayTrees(paint, afterPaint)
+	}
 	// The painter batches text and plain rectangles, so the tail of the tree can
 	// still be sitting in a queue when the walk ends.
 	if p, ok := c.Painter().(interface{ FlushGlyphs() }); ok {
 		p.FlushGlyphs()
 	}
+	// The body of a client-side decorated window is opaque even when what is
+	// painted on it is not: its surface has an alpha channel only for the
+	// shadow in the margin, and a translucent backdrop would let the desktop
+	// show through the window itself.
+	if decorated {
+		c.Painter().PaintOpaque(bodyPos, bodyArea, bodyRadius)
+	}
+}
+
+// decoratedBody returns the visible part of a window drawn with client-side
+// decorations, in canvas coordinates, with the radius of its corners.
+func (c *glCanvas) decoratedBody() (fyne.Position, fyne.Size, float32, bool) {
+	w, ok := c.context.(*window)
+	if !ok {
+		return fyne.Position{}, fyne.Size{}, 0, false
+	}
+	return w.decoratedBody()
+}
+
+// paintOverlays draws the overlay trees, such as dialogs and popups. For a
+// client-side decorated window they are clipped to the visible body: the
+// transparent margin only holds the shadow, and the blurred backdrop of a modal
+// dialog would otherwise flatten it and wash the alpha of the window.
+func (c *glCanvas) paintDecoratedOverlays(paint, afterPaint func(*common.RenderCacheNode, fyne.Position), pos fyne.Position, area fyne.Size, radius float32) {
+	if c.Painter().StartRoundedClip(pos, area, radius) {
+		c.WalkOverlayTrees(paint, afterPaint)
+		c.Painter().StopRoundedClip()
+		return
+	}
+
+	// No stencil buffer: the rounded corners will not be kept, but the overlays
+	// still stay out of the margin.
+	c.Painter().StartClipping(pos, area)
+	c.WalkOverlayTrees(paint, afterPaint)
+	c.Painter().StopClipping()
 }
 
 func (c *glCanvas) setMenuOverlay(b fyne.CanvasObject) {
@@ -289,9 +395,7 @@ func (c *glCanvas) setMenuOverlay(b fyne.CanvasObject) {
 	if c.menu != nil && !c.size.IsZero() {
 		c.content.Resize(c.contentSize(c.size))
 		c.content.Move(c.contentPos())
-
-		c.menu.Refresh()
-		c.menu.Resize(fyne.NewSize(c.size.Width, c.menu.MinSize().Height))
+		c.layoutMenu(c.size)
 	}
 }
 
