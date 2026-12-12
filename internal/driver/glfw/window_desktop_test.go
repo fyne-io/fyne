@@ -178,3 +178,12 @@ func TestKeyCodeToKeyName(t *testing.T) {
 	invalid = keyCodeToKeyName("invalid")
 	assert.Equal(t, fyne.KeyUnknown, invalid)
 }
+
+func TestIconifiedMovePreservesPosition(t *testing.T) {
+	t.Setenv(disableDPIDetectionEnvKey, "1")
+	w := &window{canvas: &glCanvas{detectedScale: 1}}
+	w.movedWithState(glfw.False, -1200, 100)
+	w.movedWithState(glfw.True, -32000, -32000)
+	assert.Equal(t, -1200, w.xpos)
+	assert.Equal(t, 100, w.ypos)
+}
