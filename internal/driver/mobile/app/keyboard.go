@@ -3,6 +3,16 @@ package app
 import "C"
 import "fyne.io/fyne/v2/internal/driver/mobile/event/key"
 
+// KeyboardText is the content that a full screen keyboard should start with.
+// It is set by the driver before requesting the keyboard, only used for full screen keyboards (TV).
+var KeyboardText string
+
+// TextInputEvent is sent when a full screen keyboard has finished editing,
+// Text is the complete new content for the focused input.
+type TextInputEvent struct {
+	Text string
+}
+
 // KeyboardType represents the type of a keyboard
 type KeyboardType int32
 

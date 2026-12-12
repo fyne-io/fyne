@@ -18,6 +18,7 @@ type device struct {
 var (
 	currentOrientation size.Orientation
 	currentDPI         float32
+	isTV               bool
 )
 
 // Declare conformity with Device
@@ -40,7 +41,7 @@ func (*device) Orientation() fyne.DeviceOrientation {
 }
 
 func (*device) IsMobile() bool {
-	return true
+	return !isTV
 }
 
 func (*device) IsBrowser() bool {
@@ -83,6 +84,14 @@ func (d *device) handleKeyboard(obj fyne.Focusable) {
 	if disWid, ok := obj.(fyne.Disableable); ok {
 		isDisabled = disWid.Disabled()
 	}
+	if isTV {
+		// The keyboard on a TV is full screen so it must be asked for, see remote.go.
+		if obj == nil {
+			d.HideVirtualKeyboard()
+		}
+		return
+	}
+
 	if obj != nil && !isDisabled {
 		if keyb, ok := obj.(mobile.Keyboardable); ok {
 			d.ShowVirtualKeyboardType(keyb.Keyboard())

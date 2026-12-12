@@ -18,6 +18,13 @@ struct utsname sysInfo;
 
 static CGFloat keyboardHeight;
 
+#if TARGET_OS_TV
+// keyboardActive is set from the app asking for the keyboard until it is closed.
+// Outside of that time the input view must not take focus or start editing by
+// itself, and while it is set the remote control belongs to the keyboard.
+static BOOL keyboardActive = NO;
+#endif
+
 @interface GoAppAppController : GLKViewController<UIContentContainer, GLKViewDelegate>
 @end
 
@@ -36,6 +43,19 @@ static CGFloat keyboardHeight;
 
 static BOOL usesSceneLifecycle(void) {
 	return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"UIApplicationSceneManifest"] != nil;
+}
+
+// currentOrientation reports the interface orientation to pass to updateConfig.
+// The values match UIInterfaceOrientation, except on tvOS where there is no
+// orientation and we report ORIENTATION_FIXED_LANDSCAPE instead.
+#define ORIENTATION_FIXED_LANDSCAPE -1
+
+static int currentOrientation(void) {
+#if TARGET_OS_TV
+	return ORIENTATION_FIXED_LANDSCAPE;
+#else
+	return (int)[[UIApplication sharedApplication] statusBarOrientation];
+#endif
 }
 
 @implementation GoAppAppDelegate
@@ -63,14 +83,21 @@ static BOOL usesSceneLifecycle(void) {
 // showWindow installs the Fyne view controller into window and makes it visible.
 // It is shared by the classic and scene based start up paths.
 - (void)showWindow:(UIWindow *)window {
+	if (self.controller == nil) {
+		self.controller = [[GoAppAppController alloc] initWithNibName:nil bundle:nil];
+	} else {
+		// A scene can connect after the classic start up made a window (tvOS does this
+		// without a scene manifest). There must only be one controller drawing, so move it.
+		self.window.rootViewController = nil;
+		self.window.hidden = YES;
+	}
 	self.window = window;
-	self.controller = [[GoAppAppController alloc] initWithNibName:nil bundle:nil];
 	self.window.rootViewController = self.controller;
 	[self.window makeKeyAndVisible];
 
     // update insets once key window is set
     CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
+	int orientation = currentOrientation();
 	updateConfig((int)size.width, (int)size.height, orientation);
 }
 
@@ -104,6 +131,7 @@ static BOOL usesSceneLifecycle(void) {
 	lifecycleMemoryWarning();
 }
 
+#if !TARGET_OS_TV
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray <NSURL *>*)urls {
     if ([urls count] == 0) {
         return;
@@ -122,6 +150,7 @@ static BOOL usesSceneLifecycle(void) {
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
     filePickerReturned("", NULL);
 }
+#endif
 
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
        willPresentNotification:(UNNotification *)notification
@@ -172,28 +201,40 @@ static BOOL usesSceneLifecycle(void) {
 	[super viewWillAppear:animated];
 	self.paused = YES;
 
+#if !TARGET_OS_TV
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillShow:) name:UIKeyboardWillShowNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillHide:) name:UIKeyboardWillHideNotification object:nil];
+#endif
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
 
+#if !TARGET_OS_TV
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIKeyboardWillShowNotification object:nil];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:UIKeyboardWillHideNotification object:nil];
+#endif
 }
 
 - (void)viewDidLoad {
 	[super viewDidLoad];
 	self.context = [[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES2];
+#if TARGET_OS_TV
+	// tvOS will not make a text field with no size the first responder
+	self.inputView = [[GoInputView alloc] initWithFrame:CGRectMake(0, 0, 1, 1)];
+	self.inputView.alpha = 0.011; // lowest value that still counts as visible
+#else
 	self.inputView = [[GoInputView alloc] initWithFrame:CGRectMake(0, 0, 0, 0)];
+#endif
 	self.inputView.delegate = self.inputView;
 	self.inputView.autocapitalizationType = UITextAutocapitalizationTypeNone;
 	self.inputView.autocorrectionType = UITextAutocorrectionTypeNo;
 	[self.view addSubview:self.inputView];
 	self.glview = (GLKView*)self.view;
 	self.glview.drawableDepthFormat = GLKViewDrawableDepthFormat24;
+#if !TARGET_OS_TV
 	self.glview.multipleTouchEnabled = true; // TODO expose setting to user.
+#endif
 	self.glview.context = self.context;
 	self.glview.userInteractionEnabled = YES;
 	//self.glview.enableSetNeedsDisplay = YES; // only invoked once
@@ -210,7 +251,7 @@ static BOOL usesSceneLifecycle(void) {
 	setScreen(scale);
 
 	CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
+	int orientation = currentOrientation();
 	updateConfig((int)size.width, (int)size.height, orientation);
 
     self.glview.enableSetNeedsDisplay = NO;
@@ -222,7 +263,7 @@ static BOOL usesSceneLifecycle(void) {
 	[coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> context) {
 		// TODO(crawshaw): come up with a plan to handle animations.
 	} completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
-		UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
+		int orientation = currentOrientation();
 		CGSize size = [UIScreen mainScreen].nativeBounds.size;
 		updateConfig((int)size.width, (int)size.height, orientation);
 	}];
@@ -243,6 +284,10 @@ static BOOL usesSceneLifecycle(void) {
 #define TOUCH_TYPE_END   2 // touch.TypeEnd
 
 static void sendTouches(int change, NSSet* touches) {
+#if TARGET_OS_TV
+	// Touches on tvOS come from the surface of the remote, not a position on screen.
+	return;
+#endif
 	CGFloat scale = [UIScreen mainScreen].nativeScale;
 	for (UITouch* touch in touches) {
 		CGPoint p = [touch locationInView:touch.view];
@@ -266,20 +311,106 @@ static void sendTouches(int change, NSSet* touches) {
     sendTouches(TOUCH_TYPE_END, touches);
 }
 
+#if TARGET_OS_TV
+// TEMPORARY: the TV remote is reported as key presses so that focus can be moved
+// and widgets activated. This will be replaced by game pad support, which will
+// treat the remote as a small game pad.
+#define KEY_CODE_TAB 43      // key.CodeTab
+#define KEY_CODE_SPACE 44    // key.CodeSpacebar
+#define KEY_CODE_RIGHT 79    // key.CodeRightArrow
+#define KEY_CODE_LEFT 80     // key.CodeLeftArrow
+#define KEY_CODE_DOWN 81     // key.CodeDownArrow
+#define KEY_CODE_UP 82       // key.CodeUpArrow
+#define KEY_CODE_BACK 301    // key.CodeBackButton
+
+static int keyCodeForPress(UIPressType type) {
+	switch (type) {
+	case UIPressTypeUpArrow:
+		return KEY_CODE_UP;
+	case UIPressTypeDownArrow:
+		return KEY_CODE_DOWN;
+	case UIPressTypeLeftArrow:
+		return KEY_CODE_LEFT;
+	case UIPressTypeRightArrow:
+		return KEY_CODE_RIGHT;
+	case UIPressTypeSelect:
+		return KEY_CODE_SPACE;
+	case UIPressTypePlayPause:
+		return KEY_CODE_TAB;
+	case UIPressTypeMenu:
+		return KEY_CODE_BACK;
+	default:
+		return -1;
+	}
+}
+
+// menuCaptured remembers if the menu press in progress was sent to the app, so
+// that its release goes to the same place. Otherwise it is left to the system,
+// which will leave the app.
+static BOOL menuCaptured = NO;
+
+// sendPresses passes the presses to the app, returning NO if any should be handled by the system.
+static BOOL sendPresses(NSSet<UIPress *> *presses, BOOL down) {
+	if (keyboardActive) {
+		return NO;
+	}
+
+	for (UIPress *press in presses) {
+		int code = keyCodeForPress(press.type);
+		if (code < 0) {
+			return NO;
+		}
+		if (code == KEY_CODE_BACK) {
+			if (down) {
+				menuCaptured = backCaptured() != 0;
+			}
+			if (!menuCaptured) {
+				return NO;
+			}
+		}
+	}
+
+	for (UIPress *press in presses) {
+		remotePress(keyCodeForPress(press.type), down ? 1 : 0);
+	}
+	return YES;
+}
+
+- (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+	if (!sendPresses(presses, YES)) {
+		[super pressesBegan:presses withEvent:event];
+	}
+}
+
+- (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+	if (!sendPresses(presses, NO)) {
+		[super pressesEnded:presses withEvent:event];
+	}
+}
+
+- (void)pressesCancelled:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+	if (!sendPresses(presses, NO)) {
+		[super pressesCancelled:presses withEvent:event];
+	}
+}
+#endif
+
 - (void) traitCollectionDidChange: (UITraitCollection *) previousTraitCollection {
     [super traitCollectionDidChange: previousTraitCollection];
 
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
+	int orientation = currentOrientation();
 	CGSize size = [UIScreen mainScreen].nativeBounds.size;
 	updateConfig((int)size.width, (int)size.height, orientation);
 }
 
+#if !TARGET_OS_TV
+// tvOS presents its keyboard full screen, so there is no keyboard frame to avoid.
 - (void)keyboardWillShow:(NSNotification *)note {
     CGSize keyboardSize = [[[note userInfo] objectForKey:UIKeyboardFrameEndUserInfoKey] CGRectValue].size;
     keyboardHeight = keyboardSize.height;
 
     CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
+	int orientation = currentOrientation();
 	updateConfig((int)size.width, (int)size.height, orientation);
 }
 
@@ -287,9 +418,10 @@ static void sendTouches(int change, NSSet* touches) {
     keyboardHeight = 0;
 
     CGSize size = [UIScreen mainScreen].nativeBounds.size;
-	UIInterfaceOrientation orientation = [[UIApplication sharedApplication] statusBarOrientation];
+	int orientation = currentOrientation();
 	updateConfig((int)size.width, (int)size.height, orientation);
 }
+#endif
 
 @end
 
@@ -299,6 +431,25 @@ static void sendTouches(int change, NSSet* touches) {
     return YES;
 }
 
+#if TARGET_OS_TV
+// The tvOS keyboard is full screen and edits the content of this field, which was
+// set to the text of the focused input. When it closes we pass back the result.
+- (void)textFieldDidEndEditing:(UITextField *)textField {
+    if (!keyboardActive) {
+        return;
+    }
+    keyboardActive = NO;
+    keyboardFinished((char *)[(textField.text ?: @"") UTF8String]);
+}
+
+- (BOOL)textFieldShouldBeginEditing:(UITextField *)textField {
+    return keyboardActive;
+}
+
+- (BOOL)canBecomeFocused {
+    return keyboardActive;
+}
+#else
 - (void)deleteBackward {
     keyboardDelete();
 }
@@ -307,8 +458,12 @@ static void sendTouches(int change, NSSet* touches) {
     keyboardTyped((char *)[string UTF8String]);
     return NO;
 }
+#endif
 
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
+#if TARGET_OS_TV
+    return YES;
+#endif
     if ([self returnKeyType] != UIReturnKeyDone) {
         keyboardTyped("\n");
         return YES;
@@ -376,12 +531,22 @@ bool isDark() {
 #define DEFAULT_KEYBOARD_CODE 0
 #define SINGLELINE_KEYBOARD_CODE 1
 #define NUMBER_KEYBOARD_CODE 2
+#define PASSWORD_KEYBOARD_CODE 3
 
-void showKeyboard(int keyboardType) {
+void showKeyboard(int keyboardType, char *text) {
     GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
     GoInputView *view = appDelegate.controller.inputView;
+    NSString *content = [NSString stringWithUTF8String:text]; // text is freed when we return
 
     dispatch_async(dispatch_get_main_queue(), ^{
+#if TARGET_OS_TV
+        if (keyboardActive) {
+            return; // already open, do not replace what is being edited
+        }
+        keyboardActive = YES;
+        view.text = content;
+        view.secureTextEntry = keyboardType == PASSWORD_KEYBOARD_CODE;
+#endif
         switch (keyboardType)
         {
             case DEFAULT_KEYBOARD_CODE:
@@ -405,7 +570,12 @@ void showKeyboard(int keyboardType) {
         // refresh settings if keyboard is already open
         [view reloadInputViews];
 
-        BOOL ret = [view becomeFirstResponder];
+        if (![view becomeFirstResponder]) {
+            NSLog(@"Unable to show the keyboard");
+#if TARGET_OS_TV
+            keyboardActive = NO;
+#endif
+        }
     });
 }
 
@@ -450,6 +620,23 @@ NSMutableArray *docTypesForMimeExts(char *mimes, char *exts) {
     return docTypes;
 }
 
+#if TARGET_OS_TV
+// There is no document picker (or user visible file system) on tvOS,
+// so we report every request as cancelled.
+static void filePickerUnavailable(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        filePickerReturned("", NULL);
+    });
+}
+
+void showFileOpenPicker(char* mimes, char *exts) {
+    filePickerUnavailable();
+}
+
+void showFileSavePicker(char* mimes, char *exts) {
+    filePickerUnavailable();
+}
+#else
 void showFileOpenPicker(char* mimes, char *exts) {
     GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
 
@@ -484,6 +671,7 @@ void showFileSavePicker(char* mimes, char *exts) {
         [appDelegate.controller presentViewController:documentPicker animated:YES completion:nil];
     });
 }
+#endif
 
 void closeFileResource(void* urlPtr) {
     if (urlPtr == NULL) {

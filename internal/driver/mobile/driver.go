@@ -224,67 +224,87 @@ func (d *driver) Run() {
 				if !ok {
 					return // events channel closed, app done
 				}
-				current := d.currentWindow()
-				if current == nil {
-					continue
-				}
-				c, _ := current.Canvas().(*canvas)
-
-				switch e := a.Filter(e).(type) {
-				case lifecycle.Event:
-					d.handleLifecycle(e, current)
-				case size.Event:
-					if e.WidthPx <= 0 {
-						continue
-					}
-					d.currentSize = e
-					currentOrientation = e.Orientation
-					currentDPI = e.PixelsPerPt * 72
-					d.setTheme(e.DarkMode)
-
-					dev := &d.device
-					insetChange := dev.safeTop != e.InsetTopPx || dev.safeBottom != e.InsetBottomPx ||
-						dev.safeLeft != e.InsetLeftPx || dev.safeRight != e.InsetRightPx
-					dev.safeTop = e.InsetTopPx
-					dev.safeLeft = e.InsetLeftPx
-					dev.safeBottom = e.InsetBottomPx
-					dev.safeRight = e.InsetRightPx
-					c.scale = fyne.CurrentDevice().SystemScaleForWindow(nil)
-					c.Painter().SetFrameBufferScale(1.0)
-
-					if insetChange {
-						current.canvas.sizeContent(current.canvas.size) // even if size didn't change we invalidate
-					}
-					// make sure that we paint on the next frame
-					c.Content().Refresh()
-				case paint.Event:
-					d.handlePaint(e, current)
-				case touch.Event:
-					switch e.Type {
-					case touch.TypeBegin:
-						d.tapDownCanvas(current, e.X, e.Y, e.Sequence)
-					case touch.TypeMove:
-						d.tapMoveCanvas(current, e.X, e.Y, e.Sequence)
-					case touch.TypeEnd:
-						d.tapUpCanvas(current, e.X, e.Y, e.Sequence)
-					}
-				case mouse.ScrollEvent:
-					d.scrollCanvas(current, e)
-				case key.Event:
-					if runtime.GOOS == goos.Android && e.Code == key.CodeDeleteBackspace && e.Rune < 0 && d.device.keyboardShown {
-						break // we are getting release/press on backspace during soft backspace
-					}
-
-					switch e.Direction {
-					case key.DirPress:
-						d.typeDownCanvas(c, e.Rune, e.Code, e.Modifiers)
-					case key.DirRelease:
-						d.typeUpCanvas(c, e.Rune, e.Code, e.Modifiers)
-					}
+				if current := d.currentWindow(); current != nil {
+					d.handleEvent(a.Filter(e), current)
 				}
 			}
 		}
 	})
+}
+
+// pointsPerInch converts the pixels per point of a size event to DPI.
+const pointsPerInch = 72
+
+// handleEvent passes an event from the app to the code that handles its type.
+func (d *driver) handleEvent(e any, current *window) {
+	c, _ := current.Canvas().(*canvas)
+
+	switch e := e.(type) {
+	case lifecycle.Event:
+		d.handleLifecycle(e, current)
+	case size.Event:
+		d.handleSize(e, current)
+	case paint.Event:
+		d.handlePaint(e, current)
+	case touch.Event:
+		switch e.Type {
+		case touch.TypeBegin:
+			d.tapDownCanvas(current, e.X, e.Y, e.Sequence)
+		case touch.TypeMove:
+			d.tapMoveCanvas(current, e.X, e.Y, e.Sequence)
+		case touch.TypeEnd:
+			d.tapUpCanvas(current, e.X, e.Y, e.Sequence)
+		}
+	case mouse.ScrollEvent:
+		d.scrollCanvas(current, e)
+	case app.TextInputEvent:
+		if input, ok := c.Focused().(interface{ SetText(string) }); ok {
+			input.SetText(e.Text)
+		}
+	case key.Event:
+		d.handleKey(e, c)
+	}
+}
+
+func (d *driver) handleSize(e size.Event, w *window) {
+	if e.WidthPx <= 0 {
+		return
+	}
+	c, _ := w.Canvas().(*canvas)
+
+	d.currentSize = e
+	currentOrientation = e.Orientation
+	currentDPI = e.PixelsPerPt * pointsPerInch
+	d.setTheme(e.DarkMode)
+
+	dev := &d.device
+	insetChange := dev.safeTop != e.InsetTopPx || dev.safeBottom != e.InsetBottomPx ||
+		dev.safeLeft != e.InsetLeftPx || dev.safeRight != e.InsetRightPx
+	dev.safeTop = e.InsetTopPx
+	dev.safeLeft = e.InsetLeftPx
+	dev.safeBottom = e.InsetBottomPx
+	dev.safeRight = e.InsetRightPx
+	c.scale = fyne.CurrentDevice().SystemScaleForWindow(nil)
+	c.Painter().SetFrameBufferScale(1.0)
+
+	if insetChange {
+		c.sizeContent(c.size) // even if size didn't change we invalidate
+	}
+	// make sure that we paint on the next frame
+	c.Content().Refresh()
+}
+
+func (d *driver) handleKey(e key.Event, c *canvas) {
+	if runtime.GOOS == goos.Android && e.Code == key.CodeDeleteBackspace && e.Rune < 0 && d.device.keyboardShown {
+		return // we are getting release/press on backspace during soft backspace
+	}
+
+	switch e.Direction {
+	case key.DirPress:
+		d.typeDownCanvas(c, e.Rune, e.Code, e.Modifiers)
+	case key.DirRelease:
+		d.typeUpCanvas(c, e.Rune, e.Code, e.Modifiers)
+	}
 }
 
 func (*driver) SetDisableScreenBlanking(disable bool) {
@@ -775,6 +795,10 @@ func (d *driver) typeDownCanvas(canvas *canvas, r rune, code key.Code, mod key.M
 				return
 			}
 		}
+	}
+
+	if d.remoteKeyDown(canvas, keyName) { // TEMPORARY: see remote.go
+		return
 	}
 
 	modifier := keyModifiers(mod)

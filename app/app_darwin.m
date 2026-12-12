@@ -13,7 +13,19 @@ bool isBundled() {
     return [[NSBundle mainBundle] bundleIdentifier] != nil;
 }
 
-#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 101400 || TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR
+#if TARGET_OS_TV
+// tvOS cannot present notification content to the user, only badge the app icon.
+void sendNotification(char *cTitle, char *cBody, bool silent) {
+    NSLog(@"Notifications are not supported on tvOS");
+}
+
+bool scheduleNotification(char *cID, char *cTitle, char *cBody, bool silent, double seconds) {
+    return false;
+}
+
+void cancelScheduledNotification(char *cID) {
+}
+#elif __MAC_OS_X_VERSION_MAX_ALLOWED >= 101400 || TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR
 void doSendNotification(UNUserNotificationCenter *center, NSString *title, NSString *body, bool silent) {
     UNMutableNotificationContent *content = [UNMutableNotificationContent new];
     [content autorelease];
