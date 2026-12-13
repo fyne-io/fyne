@@ -91,12 +91,6 @@ func drawn(faces shaping.Fontmap, s string, style fyne.TextStyle) *image.RGBA {
 	return img
 }
 
-// TestClearFontCache_ReleasesShaperFonts ensures a theme change lets go of the fonts the
-// text shaper is holding. The shaper caches a font of its own for every parse it is
-// handed and offers no way to be forgotten, so clearing the font cache without replacing
-// it leaves every parse of every theme alive: a window with text in it grew by about
-// 1.5 MB for each theme change until the shaper's cache filled up, about 45 MB with the
-// bundled fonts.
 func TestClearFontCache_ReleasesShaperFonts(t *testing.T) {
 	text := canvas.NewText("hello", nil)
 	CachedFontFace(fyne.TextStyle{}, nil, text)
@@ -105,8 +99,6 @@ func TestClearFontCache_ReleasesShaperFonts(t *testing.T) {
 	ClearFontCache()
 	require.NotSame(t, before, shaper, "the shaper should have been replaced with an empty one")
 
-	// The replacement shapes the fonts that come after it, rather than being an empty
-	// object of some kind.
 	face := CachedFontFace(fyne.TextStyle{}, nil, text)
 	require.NotNil(t, face)
 	_, advance := MeasureString(face.Fonts, "hello", 14, fyne.TextStyle{})

@@ -198,9 +198,7 @@ func ClearFontCache() {
 
 	runBufferMut.Lock()
 	clear(shapeCache)
-	// The shaper keeps a font of its own for every parse it has been handed, and has no
-	// way to be asked to forget them, so the parses dropped above would stay alive in it.
-	// A fresh shaper lets them go.
+	// Use a fresh shaper to clear any caches in shaping package
 	shaper = &shaping.HarfbuzzShaper{}
 	runBufferMut.Unlock()
 }
