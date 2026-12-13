@@ -67,7 +67,9 @@ func watchFile(path string, callback func()) *fsnotify.Watcher {
 }
 
 func (s *settings) watchSettings() {
-	s.watcher = watchFile(s.schema.StoragePath(), s.fileChanged)
+	if watcher := watchFile(s.schema.StoragePath(), s.fileChanged); watcher != nil {
+		s.watcher = watcher
+	}
 
 	if s.explicitThemeVariantName() == "" {
 		a := fyne.CurrentApp()
@@ -78,9 +80,13 @@ func (s *settings) watchSettings() {
 }
 
 func (s *settings) stopWatching() {
-	if s.watcher == nil {
+	// The field is an any so this file does not import fsnotify: a failed
+	// watchFile assignment used to store a typed nil, which the nil check on
+	// the interface could not see, and Close panicked.
+	watcher, ok := s.watcher.(*fsnotify.Watcher)
+	if !ok || watcher == nil {
 		return
 	}
 
-	s.watcher.(*fsnotify.Watcher).Close() // fsnotify returns false positives, see https://github.com/fsnotify/fsnotify/issues/268
+	watcher.Close() // fsnotify returns false positives, see https://github.com/fsnotify/fsnotify/issues/268
 }

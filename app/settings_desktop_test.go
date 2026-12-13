@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
 	"github.com/stretchr/testify/assert"
 
 	"fyne.io/fyne/v2"
@@ -84,6 +85,15 @@ func TestFileWatcher_FileDeleted(t *testing.T) {
 		t.Error("File watcher callback was not called")
 	}
 	f.Close()
+}
+
+func TestStopWatchingMissingWatcher(*testing.T) {
+	s := &settings{}
+	// watchFile returns a typed nil when fsnotify cannot create an instance,
+	// for example when the per-user inotify limit is reached. Quitting must
+	// not panic in that case.
+	s.watcher = (*fsnotify.Watcher)(nil)
+	s.stopWatching()
 }
 
 func testPath(child string) string {
