@@ -4,6 +4,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/internal"
+	"fyne.io/fyne/v2/internal/cache"
 	"fyne.io/fyne/v2/internal/widget"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
@@ -64,6 +65,7 @@ func (m *Menu) ActivateNext() {
 		if mItem, ok := item.(*menuItem); ok {
 			if found {
 				m.activateItem(mItem)
+				m.scrollItemIntoView(mItem)
 				return
 			}
 			if mItem == m.activeItem {
@@ -89,6 +91,7 @@ func (m *Menu) ActivatePrevious() {
 		if mItem, ok := item.(*menuItem); ok {
 			if found {
 				m.activateItem(mItem)
+				m.scrollItemIntoView(mItem)
 				return
 			}
 			if mItem == m.activeItem {
@@ -211,6 +214,29 @@ func (m *Menu) activateItem(item *menuItem) {
 	m.activeItem.Refresh()
 	if m.activeItem.child != nil {
 		m.Refresh()
+	}
+}
+
+// scrollItemIntoView scrolls the menu's scroll container the minimum amount
+// needed for item to be fully visible.
+func (m *Menu) scrollItemIntoView(item *menuItem) {
+	rend, rendered := cache.CachedRenderer(m.super())
+	if !rendered {
+		return
+	}
+	r, ok := rend.(*menuRenderer)
+	if !ok || r.scroll == nil {
+		return
+	}
+
+	scroll := r.scroll
+	top := item.Position().Y
+	bottom := top + item.Size().Height
+	offset := scroll.Offset.Y
+	if top < offset {
+		scroll.ScrollToOffset(fyne.NewPos(scroll.Offset.X, top))
+	} else if bottom > offset+scroll.Size().Height {
+		scroll.ScrollToOffset(fyne.NewPos(scroll.Offset.X, bottom-scroll.Size().Height))
 	}
 }
 
