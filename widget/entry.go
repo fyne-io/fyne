@@ -882,68 +882,55 @@ func (e *Entry) typedKeyEnd(provider *RichText) {
 func (e *Entry) deleteWord(right bool) {
 	provider := e.textProvider()
 	cursorRow, cursorCol := e.CursorRow, e.CursorColumn
-
-	// at a row boundary there is no word to delete, so remove the
-	// character joining this row to its neighbour, like backspace or delete
-	if (!right && cursorCol == 0) || (right && cursorCol >= provider.rowLength(cursorRow)) {
-		e.deleteAcrossRowBoundary(provider, right)
-		return
-	}
-
-	// start, end relative to text row
-	start, end := getTextWhitespaceRegion(provider.row(cursorRow), cursorCol, true)
-	if right {
-		start = cursorCol
-	} else {
-		end = cursorCol
-	}
-	if start == -1 || end == -1 {
-		return
-	}
-
-	// convert start, end to absolute text position
 	b := provider.rowBoundary(cursorRow)
-	if b != nil {
-		start += b.docBegin
-		end += b.docBegin
-	}
 
-	erased := provider.deleteFromTo(start, end)
-	e.undoStack.MergeOrAdd(&entryModifyAction{
-		Delete:   true,
-		Position: start,
-		Text:     erased,
-	})
-
-	if !right {
-		e.CursorColumn = cursorCol - (end - start)
-	}
-	e.updateTextAndRefresh(provider.String(), false)
-}
-
-func (e *Entry) deleteAcrossRowBoundary(provider *RichText, right bool) {
-	pos := e.CursorTextOffset()
-	start, end := pos-1, pos
-	if right {
-		start, end = pos, pos+1
-	}
-	if start < 0 || end > provider.len() {
-		return
-	}
-
-	// a wrapped row continues the same line, so delete the word on the other side of the wrap
-	if []rune(provider.String())[start] != '\n' {
+	var start, end int
+	atBoundary := (!right && cursorCol == 0) || (right && cursorCol >= provider.rowLength(cursorRow))
+	if atBoundary {
+		// no word on this row, so delete the character joining it to the neighbour row,
+		// or the word on the other side if the rows are one wrapped line
+		pos := e.CursorTextOffset()
+		start, end = pos-1, pos
 		if right {
-			if b := provider.rowBoundary(e.CursorRow + 1); b != nil {
-				if _, wordEnd := getTextWhitespaceRegion(provider.row(e.CursorRow+1), 0, true); wordEnd != -1 {
-					end = b.docBegin + wordEnd
+			start, end = pos, pos+1
+		}
+		if start < 0 || end > provider.len() {
+			return
+		}
+
+		// a word wrap also leaves a gap between the rows (the space it broke on),
+		// so look at the joining character to tell it from a hard line break
+		wrapped := provider.textBetween(start, end) != "\n"
+		if wrapped && right {
+			if next := provider.rowBoundary(cursorRow + 1); next != nil {
+				if _, wordEnd := getTextWhitespaceRegion(provider.row(cursorRow+1), 0, true); wordEnd != -1 {
+					end = next.docBegin + wordEnd
 				}
 			}
-		} else if b := provider.rowBoundary(e.CursorRow - 1); b != nil {
-			prev := provider.row(e.CursorRow - 1)
-			if wordStart, _ := getTextWhitespaceRegion(prev, len(prev), true); wordStart != -1 {
-				start = b.docBegin + wordStart
+		} else if wrapped {
+			if prev := provider.rowBoundary(cursorRow - 1); prev != nil {
+				row := provider.row(cursorRow - 1)
+				if wordStart, _ := getTextWhitespaceRegion(row, len(row), true); wordStart != -1 {
+					start = prev.docBegin + wordStart
+				}
 			}
+		}
+	} else {
+		// start, end relative to text row
+		start, end = getTextWhitespaceRegion(provider.row(cursorRow), cursorCol, true)
+		if right {
+			start = cursorCol
+		} else {
+			end = cursorCol
+		}
+		if start == -1 || end == -1 {
+			return
+		}
+
+		// convert start, end to absolute text position
+		if b != nil {
+			start += b.docBegin
+			end += b.docBegin
 		}
 	}
 
@@ -955,7 +942,11 @@ func (e *Entry) deleteAcrossRowBoundary(provider *RichText, right bool) {
 	})
 
 	if !right {
-		e.CursorRow, e.CursorColumn = e.rowColFromTextPos(start)
+		if atBoundary {
+			e.CursorRow, e.CursorColumn = e.rowColFromTextPos(start)
+		} else {
+			e.CursorColumn = cursorCol - (end - start)
+		}
 	}
 	e.updateTextAndRefresh(provider.String(), false)
 }
