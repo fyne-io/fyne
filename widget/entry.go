@@ -885,22 +885,30 @@ func (e *Entry) deleteWord(right bool) {
 	b := provider.rowBoundary(cursorRow)
 
 	var start, end int
-	atBoundary := (!right && cursorCol == 0) || (right && cursorCol >= provider.rowLength(cursorRow))
+	rowLength := provider.rowLength(cursorRow)
+	atBoundary := (!right && cursorCol == 0) || (right && !hasWordAfter(provider.row(cursorRow), cursorCol))
 	if atBoundary {
-		// no word on this row, so delete the character joining it to the neighbour row,
-		// or the word on the other side if the rows are one wrapped line
+		// no word on this row, so delete the rest of the row and the character joining it
+		// to the neighbour row, or the word on the other side if the rows are one wrapped line
 		pos := e.CursorTextOffset()
 		start, end = pos-1, pos
 		if right {
-			start, end = pos, pos+1
+			start, end = pos, pos+rowLength-cursorCol+1
 		}
-		if start < 0 || end > provider.len() {
+		if start < 0 {
 			return
+		}
+		joined := end <= provider.len()
+		if !joined { // last row, so just the separators up to the end of the text
+			end = provider.len()
+			if start >= end {
+				return
+			}
 		}
 
 		// a word wrap also leaves a gap between the rows (the space it broke on),
 		// so look at the joining character to tell it from a hard line break
-		wrapped := provider.textBetween(start, end) != "\n"
+		wrapped := joined && provider.textBetween(end-1, end) != "\n"
 		if wrapped && right {
 			if next := provider.rowBoundary(cursorRow + 1); next != nil {
 				if _, wordEnd := getTextWhitespaceRegion(provider.row(cursorRow+1), 0, true); wordEnd != -1 {
@@ -2139,6 +2147,16 @@ func getTextWhitespaceRegion(row []rune, col int, expand bool) (start, end int) 
 		end += endCheck // otherwise include the text slice position
 	}
 	return start, end
+}
+
+// hasWordAfter reports whether any word character follows col in row.
+func hasWordAfter(row []rune, col int) bool {
+	for i := col; i < len(row); i++ {
+		if !isWordSeparator(row[i]) {
+			return true
+		}
+	}
+	return false
 }
 
 func isWordSeparator(r rune) bool {

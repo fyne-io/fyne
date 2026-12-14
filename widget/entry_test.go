@@ -323,6 +323,23 @@ func TestEntry_Control_DeleteWord_LineBoundary(t *testing.T) {
 	entry.CursorColumn = 1
 	entry.TypedShortcut(&desktop.CustomShortcut{Modifier: modifier, KeyName: fyne.KeyDelete})
 	assert.Equal(t, "a", entry.Text)
+
+	// with only separators left on the line, ctrl+delete removes them and the line break
+	entry.SetText("tellus..\nnext")
+	entry.CursorRow = 0
+	entry.CursorColumn = 7
+	entry.TypedShortcut(&desktop.CustomShortcut{Modifier: modifier, KeyName: fyne.KeyDelete})
+	assert.Equal(t, "tellus.next", entry.Text)
+	assert.Equal(t, 0, entry.CursorRow)
+	assert.Equal(t, 7, entry.CursorColumn)
+
+	// and at the end of the text just the separators
+	entry.SetText("tellus..")
+	entry.CursorRow = 0
+	entry.CursorColumn = 7
+	entry.TypedShortcut(&desktop.CustomShortcut{Modifier: modifier, KeyName: fyne.KeyDelete})
+	assert.Equal(t, "tellus.", entry.Text)
+	assert.Equal(t, 7, entry.CursorColumn)
 }
 
 func TestEntry_CursorColumn_Wrap(t *testing.T) {
