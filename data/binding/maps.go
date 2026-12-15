@@ -348,11 +348,16 @@ type boundExternalMapValue struct {
 	old any
 }
 
+func (b *boundExternalMapValue) set(val any) error {
+	b.old = val
+
+	return b.boundMapValue.set(val)
+}
+
 func (b *boundExternalMapValue) setIfChanged(val any) error {
 	if val == b.old {
 		return nil
 	}
-	b.old = val
 
 	return b.set(val)
 }

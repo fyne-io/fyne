@@ -148,6 +148,31 @@ func TestExternalFloatTree_Reload(t *testing.T) {
 	assert.False(t, calledChild)
 }
 
+func TestExternalFloatTree_ReloadAfterItemSet(t *testing.T) {
+	i := map[string][]string{"": {"1", "2"}}
+	m := map[string]float64{"1": 1.0, "2": 5.0}
+	f := BindFloatTree(&i, &m)
+
+	child, err := f.GetItem("2")
+	assert.Nil(t, err)
+	called := false
+	child.AddListener(NewDataListener(func() {
+		called = true
+	}))
+
+	err = child.(Float).Set(4.2)
+	assert.Nil(t, err)
+	assert.Equal(t, 4.2, m["2"])
+
+	called = false
+	m["2"] = 5.0
+	f.Reload()
+	v, err := child.(Float).Get()
+	assert.Nil(t, err)
+	assert.Equal(t, 5.0, v)
+	assert.True(t, called)
+}
+
 func TestNewStringTree(t *testing.T) {
 	f := NewStringTree()
 	assert.Equal(t, 0, len(f.ChildIDs(DataTreeRootID)))
