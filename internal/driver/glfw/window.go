@@ -508,10 +508,16 @@ func (w *window) processMouseClicked(button desktop.MouseButton, action action, 
 
 	co, pos, _ := w.findObjectAtPositionMatching(w.canvas, mousePos, func(object fyne.CanvasObject) bool {
 		switch object.(type) {
-		case fyne.Tappable, fyne.SecondaryTappable, fyne.DoubleTappable, fyne.Focusable, desktop.Mouseable:
+		case fyne.Tappable, fyne.DoubleTappable, fyne.Focusable, desktop.Mouseable:
 			return true
-		case fyne.Draggable:
-			if mouseDragStarted {
+		}
+		if button == desktop.MouseButtonSecondary {
+			if _, ok := object.(fyne.SecondaryTappable); ok {
+				return true
+			}
+		}
+		if mouseDragStarted {
+			if _, ok := object.(fyne.Draggable); ok {
 				return true
 			}
 		}

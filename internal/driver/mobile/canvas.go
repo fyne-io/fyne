@@ -21,11 +21,13 @@ var _ fyne.Canvas = (*canvas)(nil)
 
 // tapCapture is the gesture target recorded at press time, before callbacks can relayout.
 type tapCapture struct {
-	obj      fyne.CanvasObject
-	localPos fyne.Position
-	downPos  fyne.Position
-	touchPos fyne.Position
-	moved    bool
+	obj               fyne.CanvasObject
+	localPos          fyne.Position
+	secondaryObj      fyne.CanvasObject
+	secondaryLocalPos fyne.Position
+	downPos           fyne.Position
+	touchPos          fyne.Position
+	moved             bool
 }
 
 type canvas struct {
@@ -259,6 +261,15 @@ func (c *canvas) sizeContent(size fyne.Size) {
 	}
 }
 
+func matchesPrimaryTapTarget(object fyne.CanvasObject) bool {
+	switch object.(type) {
+	case fyne.Tappable, mobile.Touchable, fyne.DoubleTappable:
+		return true
+	}
+
+	return false
+}
+
 func matchesTapTarget(object fyne.CanvasObject) bool {
 	switch object.(type) {
 	case fyne.Tappable, fyne.SecondaryTappable, mobile.Touchable, fyne.DoubleTappable:
@@ -275,9 +286,16 @@ func (c *canvas) tapDown(pos fyne.Position, tapID int) {
 	c.draggingOuter = nil
 	delete(c.touched, tapID)
 
-	// Record the release target before TouchDown or Unfocus can resize the canvas.
-	tapObj, tapPos, _ := c.findObjectAtPositionMatching(pos, matchesTapTarget)
-	c.tapCaptured[tapID] = tapCapture{obj: tapObj, localPos: tapPos, downPos: pos}
+	// Record the release targets before TouchDown or Unfocus can resize the canvas.
+	tapObj, tapPos, _ := c.findObjectAtPositionMatching(pos, matchesPrimaryTapTarget)
+	secObj, secPos, _ := c.findObjectAtPositionMatching(pos, matchesTapTarget)
+	c.tapCaptured[tapID] = tapCapture{
+		obj:               tapObj,
+		localPos:          tapPos,
+		secondaryObj:      secObj,
+		secondaryLocalPos: secPos,
+		downPos:           pos,
+	}
 
 	co, objPos, layer := c.findObjectAtPositionMatching(pos, func(object fyne.CanvasObject) bool {
 		switch object.(type) {
@@ -472,15 +490,26 @@ func (c *canvas) tapUp(pos fyne.Position, tapID int,
 		}
 	}
 
+	duration := time.Since(downTime)
+
 	// Stationary taps stay on the widget pressed, even if relayout moved
 	// another widget under the finger. A moved finger uses the release hit.
 	var co fyne.CanvasObject
 	var objPos fyne.Position
-	if captured.moved {
-		co, objPos, _ = c.findObjectAtPositionMatching(pos, matchesTapTarget)
-	} else if c.tapTargetActive(captured.obj) {
-		co = captured.obj
-		objPos = captured.localPos
+	if duration < tapSecondaryDelay {
+		if captured.moved {
+			co, objPos, _ = c.findObjectAtPositionMatching(pos, matchesPrimaryTapTarget)
+		} else if c.tapTargetActive(captured.obj) {
+			co = captured.obj
+			objPos = captured.localPos
+		}
+	} else {
+		if captured.moved {
+			co, objPos, _ = c.findObjectAtPositionMatching(pos, matchesTapTarget)
+		} else if c.tapTargetActive(captured.secondaryObj) {
+			co = captured.secondaryObj
+			objPos = captured.secondaryLocalPos
+		}
 	}
 
 	if captured.moved {
@@ -505,7 +534,6 @@ func (c *canvas) tapUp(pos fyne.Position, tapID int,
 		Position:         objPos,
 		AbsolutePosition: pos,
 	}
-	duration := time.Since(downTime)
 	c.clearCapturedTap(tapID)
 
 	if duration < tapSecondaryDelay {

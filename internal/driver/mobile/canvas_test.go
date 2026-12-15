@@ -484,6 +484,63 @@ func Test_canvas_TappedSecondary(t *testing.T) {
 	}
 }
 
+type secondaryOnlyObject struct {
+	widget.BaseWidget
+	altTap bool
+}
+
+func (s *secondaryOnlyObject) CreateRenderer() fyne.WidgetRenderer {
+	rect := fynecanvas.NewRectangle(color.Transparent)
+	rect.SetMinSize(fyne.NewSize(30, 20))
+	return widget.NewSimpleRenderer(rect)
+}
+
+func (s *secondaryOnlyObject) TappedSecondary(*fyne.PointEvent) {
+	s.altTap = true
+}
+
+func Test_canvas_TappedPassesThroughSecondaryTappableOnlyChild(t *testing.T) {
+	parentTapped := false
+	parent := widget.NewButton("Parent", func() {
+		parentTapped = true
+	})
+	child := &secondaryOnlyObject{}
+	child.ExtendBaseWidget(child)
+
+	c := newCanvas(fyne.CurrentDevice()).(*canvas)
+	c.SetContent(container.NewStack(parent, child))
+	c.Resize(fyne.NewSize(60, 40))
+
+	tapPos := fyne.NewPos(20, 20)
+	c.tapDown(tapPos, 0)
+	c.tapUp(tapPos, 0, func(wid fyne.Tappable, ev *fyne.PointEvent) {
+		wid.Tapped(ev)
+	}, func(wid fyne.SecondaryTappable, ev *fyne.PointEvent) {
+		wid.TappedSecondary(ev)
+	}, func(wid fyne.DoubleTappable, ev *fyne.PointEvent) {
+		wid.DoubleTapped(ev)
+	}, func(fyne.Draggable, *fyne.DragEvent) {
+	})
+
+	assert.True(t, parentTapped, "primary tap should pass through secondary-only child to parent")
+	assert.False(t, child.altTap, "short tap should not trigger secondary tap")
+
+	parentTapped = false
+	c.tapDown(tapPos, 0)
+	time.Sleep(310 * time.Millisecond)
+	c.tapUp(tapPos, 0, func(wid fyne.Tappable, ev *fyne.PointEvent) {
+		wid.Tapped(ev)
+	}, func(wid fyne.SecondaryTappable, ev *fyne.PointEvent) {
+		wid.TappedSecondary(ev)
+	}, func(wid fyne.DoubleTappable, ev *fyne.PointEvent) {
+		wid.DoubleTapped(ev)
+	}, func(fyne.Draggable, *fyne.DragEvent) {
+	})
+
+	assert.False(t, parentTapped, "long press should not trigger primary tap")
+	assert.True(t, child.altTap, "long press should trigger secondary tap on child")
+}
+
 func Test_canvas_TapSurvivesDialogRelayout(t *testing.T) {
 	t.Run("growth keeps the pressed button", func(t *testing.T) {
 		var topTaps, bottomTaps int
