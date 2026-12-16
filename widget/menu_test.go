@@ -229,6 +229,33 @@ func TestMenu_HoverDoesNotScroll(t *testing.T) {
 	assert.Equal(t, float32(0), scroll.Offset.Y, "hovering a partly visible item must not scroll the menu")
 }
 
+func TestMenu_RefreshAfterKeyboardScrollKeepsUserScroll(t *testing.T) {
+	test.NewTempApp(t)
+
+	w := test.NewTempWindow(t, widget.NewLabel(""))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(200, 200))
+	c := w.Canvas()
+
+	items := make([]*fyne.MenuItem, 40)
+	for i := range items {
+		items[i] = fyne.NewMenuItem(fmt.Sprintf("Item %d", i), nil)
+	}
+	m := widget.NewPopUpMenu(fyne.NewMenu("", items...), c)
+	m.ShowAtPosition(fyne.NewPos(0, 0))
+
+	scroll := menuVScroll(t, m)
+	for i := 0; i < 20; i++ {
+		m.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
+	}
+	require.Greater(t, scroll.Offset.Y, float32(0), "the menu should scroll to reveal the active item")
+
+	// the keyboard's scroll request is used up: a later refresh keeps where the user scrolled to
+	scroll.ScrollToOffset(fyne.NewPos(0, 0))
+	m.Refresh()
+	assert.Equal(t, float32(0), scroll.Offset.Y)
+}
+
 func TestMenu_ResizeBelowMinSizeGrowsBack(t *testing.T) {
 	test.NewTempApp(t)
 

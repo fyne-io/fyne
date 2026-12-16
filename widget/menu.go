@@ -4,7 +4,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/internal"
-	"fyne.io/fyne/v2/internal/cache"
 	"fyne.io/fyne/v2/internal/widget"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
@@ -25,6 +24,7 @@ type Menu struct {
 	customSized   bool
 	containsCheck bool
 	isSubmenu     bool
+	pendingScroll bool // the renderer scrolls activeItem into view on its next Refresh, then clears this
 }
 
 // NewMenu creates a new Menu.
@@ -65,7 +65,7 @@ func (m *Menu) ActivateNext() {
 		if mItem, ok := item.(*menuItem); ok {
 			if found {
 				m.activateItem(mItem)
-				m.scrollItemIntoView(mItem)
+				m.scrollToActiveItem()
 				return
 			}
 			if mItem == m.activeItem {
@@ -91,7 +91,7 @@ func (m *Menu) ActivatePrevious() {
 		if mItem, ok := item.(*menuItem); ok {
 			if found {
 				m.activateItem(mItem)
-				m.scrollItemIntoView(mItem)
+				m.scrollToActiveItem()
 				return
 			}
 			if mItem == m.activeItem {
@@ -217,27 +217,10 @@ func (m *Menu) activateItem(item *menuItem) {
 	}
 }
 
-// scrollItemIntoView scrolls the menu's scroll container the minimum amount
-// needed for item to be fully visible.
-func (m *Menu) scrollItemIntoView(item *menuItem) {
-	rend, rendered := cache.CachedRenderer(m.super())
-	if !rendered {
-		return
-	}
-	r, ok := rend.(*menuRenderer)
-	if !ok || r.scroll == nil {
-		return
-	}
-
-	scroll := r.scroll
-	top := item.Position().Y
-	bottom := top + item.Size().Height
-	offset := scroll.Offset.Y
-	if top < offset {
-		scroll.ScrollToOffset(fyne.NewPos(scroll.Offset.X, top))
-	} else if bottom > offset+scroll.Size().Height {
-		scroll.ScrollToOffset(fyne.NewPos(scroll.Offset.X, bottom-scroll.Size().Height))
-	}
+// scrollToActiveItem asks the renderer to scroll the active item into view.
+func (m *Menu) scrollToActiveItem() {
+	m.pendingScroll = true
+	m.Refresh()
 }
 
 func (m *Menu) setMenu(menu *fyne.Menu) {
@@ -298,6 +281,10 @@ func (r *menuRenderer) MinSize() fyne.Size {
 }
 
 func (r *menuRenderer) Refresh() {
+	if r.m.pendingScroll {
+		r.m.pendingScroll = false
+		r.scrollActiveItemIntoView()
+	}
 	r.layoutActiveChild()
 	th := r.m.Theme()
 	v := fyne.CurrentApp().Settings().ThemeVariant()
@@ -313,6 +300,24 @@ func (r *menuRenderer) Refresh() {
 	}
 
 	canvas.Refresh(r.m)
+}
+
+// scrollActiveItemIntoView scrolls the menu the minimum amount needed for the
+// active item to be fully visible.
+func (r *menuRenderer) scrollActiveItemIntoView() {
+	item := r.m.activeItem
+	if item == nil {
+		return
+	}
+
+	top := item.Position().Y
+	bottom := top + item.Size().Height
+	offset := r.scroll.Offset.Y
+	if top < offset {
+		r.scroll.ScrollToOffset(fyne.NewPos(r.scroll.Offset.X, top))
+	} else if bottom > offset+r.scroll.Size().Height {
+		r.scroll.ScrollToOffset(fyne.NewPos(r.scroll.Offset.X, bottom-r.scroll.Size().Height))
+	}
 }
 
 func (r *menuRenderer) layoutActiveChild() {
