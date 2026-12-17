@@ -169,5 +169,12 @@ void main()
         final_color = blend_shadow(final_color, vec4(shadowColor.rgb, shadow_alpha));
     }
 
+    // Fully transparent fragments change nothing when blending, but their
+    // stencil write would still happen: the stencil pass fills a rounded shape
+    // by drawing one, so the outside has to be discarded.
+    if (final_color.a <= 0.0) {
+        discard;
+    }
+
     gl_FragColor = final_color;
 }

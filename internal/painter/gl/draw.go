@@ -216,7 +216,7 @@ func (p *painter) drawCircle(circle *canvas.Circle, pos fyne.Position, frame fyn
 	p.updateBuffer(program.buff, points[:])
 	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
 
-	p.ctx.BlendFunc(srcAlpha, oneMinusSrcAlpha)
+	p.blendStraightAlpha()
 	p.logError()
 	// Vertex: END
 
@@ -305,7 +305,7 @@ func (p *painter) drawBezierCurve(bezierCurve *canvas.BezierCurve, pos fyne.Posi
 	p.updateBuffer(program.buff, points[:])
 	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
 
-	p.ctx.BlendFunc(srcAlpha, oneMinusSrcAlpha)
+	p.blendStraightAlpha()
 	p.logError()
 	// Vertex: END
 
@@ -369,7 +369,7 @@ func (p *painter) drawArbitraryPolygon(polygon *canvas.ArbitraryPolygon, pos fyn
 	p.updateBuffer(program.buff, points[:])
 	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
 
-	p.ctx.BlendFunc(srcAlpha, oneMinusSrcAlpha)
+	p.blendStraightAlpha()
 	p.logError()
 	// Vertex: END
 
@@ -521,7 +521,7 @@ func (p *painter) drawShader(shader *canvas.Shader, pos fyne.Position, frame fyn
 	p.updateBuffer(program.buff, points[:])
 	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
 
-	p.ctx.BlendFunc(srcAlpha, oneMinusSrcAlpha)
+	p.blendStraightAlpha()
 	p.logError()
 	// Vertex: END
 
@@ -612,7 +612,17 @@ func (p *painter) drawOblong(obj fyne.CanvasObject, fill, stroke color.Color, st
 	p.updateBuffer(program.buff, points[:])
 	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
 
-	p.ctx.BlendFunc(srcAlpha, oneMinusSrcAlpha)
+	switch p.blend {
+	case blendAdditive:
+		// A black fill adds nothing to the colour but saturates the alpha
+		// channel, so the covered pixels end up fully opaque.
+		p.ctx.BlendFunc(one, one)
+	case blendStencil:
+		// Neither channel is written: only the stencil buffer changes.
+		p.ctx.BlendFunc(zero, one)
+	default:
+		p.blendStraightAlpha()
+	}
 	p.logError()
 	// Vertex: END
 
@@ -699,7 +709,7 @@ func (p *painter) drawPolygon(polygon *canvas.RegularPolygon, pos fyne.Position,
 	p.updateBuffer(program.buff, points[:])
 	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
 
-	p.ctx.BlendFunc(srcAlpha, oneMinusSrcAlpha)
+	p.blendStraightAlpha()
 	p.logError()
 	// Vertex: END
 
@@ -756,7 +766,7 @@ func (p *painter) drawArc(arc *canvas.Arc, pos fyne.Position, frame fyne.Size) {
 	p.updateBuffer(program.buff, points[:])
 	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
 
-	p.ctx.BlendFunc(srcAlpha, oneMinusSrcAlpha)
+	p.blendStraightAlpha()
 	p.logError()
 	// Vertex: END
 
@@ -830,7 +840,7 @@ func (p *painter) drawEllipse(ellipse *canvas.Ellipse, pos fyne.Position, frame 
 	p.updateBuffer(program.buff, points[:])
 	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
 
-	p.ctx.BlendFunc(srcAlpha, oneMinusSrcAlpha)
+	p.blendStraightAlpha()
 	p.logError()
 	// Vertex: END
 

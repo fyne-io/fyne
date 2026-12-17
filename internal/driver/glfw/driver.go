@@ -17,6 +17,7 @@ import (
 	"fyne.io/fyne/v2/internal/animation"
 	intapp "fyne.io/fyne/v2/internal/app"
 	"fyne.io/fyne/v2/internal/async"
+	"fyne.io/fyne/v2/internal/build"
 	"fyne.io/fyne/v2/internal/driver"
 	"fyne.io/fyne/v2/internal/driver/common"
 	"fyne.io/fyne/v2/internal/goos"
@@ -140,12 +141,17 @@ func (*gLDriver) SetDisableScreenBlanking(disable bool) {
 }
 
 func (d *gLDriver) newWindow(title string, decorate bool) fyne.Window {
+	d.init()
+
+	// Client-side decorations are a Wayland feature: other platforms keep the
+	// system decorations (Windows, macOS, Android, X11).
+	if os.Getenv("FYNE_UNDECORATED") != "" && build.IsWayland {
+		decorate = false
+	}
 	var ret *window
 	if title == "" {
 		title = defaultTitle
 	}
-
-	d.init()
 
 	// A window starts with no mouse move outstanding: the zero value would read
 	// as one pending at (0,0), which the first click would then apply.
