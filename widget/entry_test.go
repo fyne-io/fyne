@@ -280,6 +280,68 @@ func TestEntry_Control_DeleteWord(t *testing.T) {
 	entry.TypedShortcut(&desktop.CustomShortcut{Modifier: modifier, KeyName: fyne.KeyBackspace})
 }
 
+func TestEntry_Control_DeleteWord_LineBoundary(t *testing.T) {
+	entry := widget.NewMultiLineEntry()
+	entry.SetText("Hello world\nsecond line")
+	modifier := fyne.KeyModifierControl
+	if runtime.GOOS == "darwin" {
+		modifier = fyne.KeyModifierAlt
+	}
+
+	// Ctrl+backspace at the start of a line joins it with the previous line
+	entry.CursorRow = 1
+	entry.CursorColumn = 0
+	entry.TypedShortcut(&desktop.CustomShortcut{Modifier: modifier, KeyName: fyne.KeyBackspace})
+	assert.Equal(t, "Hello worldsecond line", entry.Text)
+	assert.Equal(t, 0, entry.CursorRow)
+	assert.Equal(t, 11, entry.CursorColumn)
+
+	// Ctrl+delete at the end of a line joins the next line onto it
+	entry.SetText("Hello world\nsecond line")
+	entry.CursorRow = 0
+	entry.CursorColumn = 11
+	entry.TypedShortcut(&desktop.CustomShortcut{Modifier: modifier, KeyName: fyne.KeyDelete})
+	assert.Equal(t, "Hello worldsecond line", entry.Text)
+	assert.Equal(t, 0, entry.CursorRow)
+	assert.Equal(t, 11, entry.CursorColumn)
+
+	// empty lines are removed too
+	entry.SetText("a\n\nb")
+	entry.CursorRow = 1
+	entry.CursorColumn = 0
+	entry.TypedShortcut(&desktop.CustomShortcut{Modifier: modifier, KeyName: fyne.KeyBackspace})
+	assert.Equal(t, "a\nb", entry.Text)
+	assert.Equal(t, 0, entry.CursorRow)
+	assert.Equal(t, 1, entry.CursorColumn)
+
+	// nothing to delete at the start or end of the text
+	entry.SetText("a")
+	entry.CursorRow = 0
+	entry.CursorColumn = 0
+	entry.TypedShortcut(&desktop.CustomShortcut{Modifier: modifier, KeyName: fyne.KeyBackspace})
+	assert.Equal(t, "a", entry.Text)
+	entry.CursorColumn = 1
+	entry.TypedShortcut(&desktop.CustomShortcut{Modifier: modifier, KeyName: fyne.KeyDelete})
+	assert.Equal(t, "a", entry.Text)
+
+	// with only separators left on the line, ctrl+delete removes them and the line break
+	entry.SetText("tellus..\nnext")
+	entry.CursorRow = 0
+	entry.CursorColumn = 7
+	entry.TypedShortcut(&desktop.CustomShortcut{Modifier: modifier, KeyName: fyne.KeyDelete})
+	assert.Equal(t, "tellus.next", entry.Text)
+	assert.Equal(t, 0, entry.CursorRow)
+	assert.Equal(t, 7, entry.CursorColumn)
+
+	// and at the end of the text just the separators
+	entry.SetText("tellus..")
+	entry.CursorRow = 0
+	entry.CursorColumn = 7
+	entry.TypedShortcut(&desktop.CustomShortcut{Modifier: modifier, KeyName: fyne.KeyDelete})
+	assert.Equal(t, "tellus.", entry.Text)
+	assert.Equal(t, 7, entry.CursorColumn)
+}
+
 func TestEntry_CursorColumn_Wrap(t *testing.T) {
 	entry := widget.NewMultiLineEntry()
 	entry.SetText("a\nb")

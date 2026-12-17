@@ -572,6 +572,33 @@ func TestEntry_Resize_CursorFollowsWrap(t *testing.T) {
 	assert.NotZero(t, wrapped, "no width wrapped the text, so the cursor never had to move")
 }
 
+func TestEntry_DeleteWord_WrappedRowBoundary(t *testing.T) {
+	test.NewTempApp(t)
+	e := NewMultiLineEntry()
+	e.Wrapping = fyne.TextWrapWord
+	e.SetText("alpha beta gamma delta")
+	w := test.NewTempWindow(t, e)
+	w.Resize(fyne.NewSize(120, 300))
+	e.Resize(fyne.NewSize(110, 300))
+	assert.Equal(t, "alpha beta", string(e.textProvider().row(0)))
+	assert.Equal(t, "gamma delta", string(e.textProvider().row(1)))
+
+	// Ctrl+backspace at the start of a wrapped row deletes the last word of the row above
+	e.CursorRow, e.CursorColumn = 1, 0
+	e.deleteWord(false)
+	assert.Equal(t, "alpha gamma delta", e.Text)
+	assert.Equal(t, 0, e.CursorRow)
+	assert.Equal(t, 6, e.CursorColumn)
+
+	// Ctrl+delete at the end of a wrapped row deletes the first word of the row below
+	e.SetText("alpha beta gamma delta")
+	e.CursorRow, e.CursorColumn = 0, 10
+	e.deleteWord(true)
+	assert.Equal(t, "alpha beta delta", e.Text)
+	assert.Equal(t, 0, e.CursorRow)
+	assert.Equal(t, 10, e.CursorColumn)
+}
+
 func TestEntry_SingleLineNeverScrollsVertically(t *testing.T) {
 	single := NewEntry()
 	single.SetText("some text that is far too long to fit in the entry")
