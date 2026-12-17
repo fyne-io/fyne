@@ -74,11 +74,13 @@ func (d *gLDriver) drawSingleFrame() {
 		if size, ok := w.takePendingResize(); ok {
 			w.RunWithContext(func() {
 				w.platformResize(size)
+				w.applyWindowMargin()
 			})
 			if build.IsWayland {
 				w.frame.markReady()
 			}
 		}
+		w.refreshWindowState()
 
 		if decideRepaint(w.visible, w.frame.ready(), w.canvas.CheckDirtyAndClear) {
 			w.RunWithContext(func() {

@@ -3,6 +3,8 @@
 package glfw
 
 import (
+	"os"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/internal/build"
 
@@ -17,6 +19,13 @@ const (
 )
 
 func (*gLDriver) initGLFW() {
+	// GTK-free decorations: libdecor's GTK3 plugin is a huge dependency for a
+	// title bar. GLFW has its own minimal fallback decorations.
+	if os.Getenv("FYNE_WAYLAND_LIBDECOR") == "disable" || os.Getenv("FYNE_UNDECORATED") != "" {
+		// libdecor owns the xdg_toplevel, which the client-side decoration
+		// helpers need: disable it for undecorated windows.
+		glfw.InitHint(glfw.WaylandLibdecor, glfw.WaylandDisableLibdecor)
+	}
 	switch forcePlatform() {
 	case platformX11:
 		glfw.InitHint(glfw.PlatformHint, int(glfw.PlatformX11))
