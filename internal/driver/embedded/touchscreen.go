@@ -154,14 +154,14 @@ func (c *touchCanvas) tapUp(pos fyne.Position, tapID int,
 	duration := time.Since(c.lastTapDown[tapID])
 
 	co, objPos, _ := driver.FindObjectAtPositionMatching(pos, func(object fyne.CanvasObject) bool {
-		if _, ok := object.(fyne.Tappable); ok {
+		switch object.(type) {
+		case fyne.Tappable, mobile.Touchable, fyne.DoubleTappable:
 			return true
-		} else if _, ok := object.(fyne.SecondaryTappable); ok {
-			return true
-		} else if _, ok := object.(mobile.Touchable); ok {
-			return true
-		} else if _, ok := object.(fyne.DoubleTappable); ok {
-			return true
+		}
+		if duration >= tapSecondaryDelay {
+			if _, ok := object.(fyne.SecondaryTappable); ok {
+				return true
+			}
 		}
 
 		return false

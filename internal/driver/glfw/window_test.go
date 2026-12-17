@@ -1429,6 +1429,46 @@ func TestWindow_TappedSecondary_OnPrimaryOnlyTarget(t *testing.T) {
 	})
 }
 
+func TestWindow_TappedPassesThroughSecondaryTappableOnlyChild(t *testing.T) {
+	w := createWindow("Test")
+	selected := -1
+	secondaryTapped := 0
+
+	list := widget.NewList(
+		func() int { return 2 },
+		func() fyne.CanvasObject {
+			item := &secondaryOnlyWidget{
+				onSecondaryTap: func() {
+					secondaryTapped++
+				},
+			}
+			item.ExtendBaseWidget(item)
+			return item
+		},
+		func(_ widget.ListItemID, _ fyne.CanvasObject) {},
+	)
+	list.OnSelected = func(id widget.ListItemID) {
+		selected = id
+	}
+
+	w.SetContent(list)
+	ensureCanvasSize(t, w, fyne.NewSize(200, 120))
+
+	runOnMain(func() {
+		w.mousePos = fyne.NewPos(50, 20)
+		w.mouseClicked(w.viewport, glfw.MouseButton1, glfw.Press, 0)
+		w.mouseClicked(w.viewport, glfw.MouseButton1, glfw.Release, 0)
+
+		assert.Equal(t, 0, selected, "primary click should select list item through secondary-only child")
+		assert.Equal(t, 0, secondaryTapped, "primary click should not trigger secondary tap")
+
+		w.mouseClicked(w.viewport, glfw.MouseButton2, glfw.Press, 0)
+		w.mouseClicked(w.viewport, glfw.MouseButton2, glfw.Release, 0)
+
+		assert.Equal(t, 1, secondaryTapped, "secondary click should reach secondary-only child")
+	})
+}
+
 func TestWindow_TappedIgnoresScrollerClip(t *testing.T) {
 	w := createWindow("Test")
 	runOnMain(func() {
@@ -2366,6 +2406,23 @@ type draggableMouseableObject struct {
 type tappableObject struct {
 	*canvas.Rectangle
 	tappable
+}
+
+type secondaryOnlyWidget struct {
+	widget.BaseWidget
+	onSecondaryTap func()
+}
+
+func (s *secondaryOnlyWidget) CreateRenderer() fyne.WidgetRenderer {
+	rect := canvas.NewRectangle(color.White)
+	rect.SetMinSize(fyne.NewSize(100, 30))
+	return widget.NewSimpleRenderer(rect)
+}
+
+func (s *secondaryOnlyWidget) TappedSecondary(*fyne.PointEvent) {
+	if s.onSecondaryTap != nil {
+		s.onSecondaryTap()
+	}
 }
 
 var _ fyne.Tappable = (*tappable)(nil)
