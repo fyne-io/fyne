@@ -81,6 +81,21 @@ func TestCachedFontFace_ThemeWithNewResourcePerCall(t *testing.T) {
 	assert.Equal(t, parsed, mapLength(&parsedFonts))
 }
 
+func TestCachedFontFace_RefreshedOverrideReusesParsedFonts(t *testing.T) {
+	ClearFontCache()
+	text := canvas.NewText("text", nil)
+	th := scopeFontTheme{theme.DefaultTheme(), theme.DefaultTextFont()}
+	scope := cache.OverrideTheme(text, th)
+	first := CachedFontFace(fyne.TextStyle{}, nil, text).Fonts.(*dynamicFontMap)
+
+	rescope(text, th, scope)
+	refreshed := CachedFontFace(fyne.TextStyle{}, nil, text).Fonts.(*dynamicFontMap)
+	require.NotSame(t, first, refreshed)
+	for i, face := range first.faces {
+		assert.True(t, face.Font == refreshed.faces[i].Font, "font %d was parsed again", i)
+	}
+}
+
 func TestReleaseFontScope_DropsShapedStrings(t *testing.T) {
 	ClearFontCache()
 	text := canvas.NewText("text", nil)
