@@ -69,6 +69,8 @@ func (d *gLDriver) drawSingleFrame() {
 			continue
 		}
 
+		w.refreshWindowState()
+
 		if decideRepaint(w.visible, w.frame.ready(), w.canvas.CheckDirtyAndClear) {
 			w.RunWithContext(func() {
 				if w.driver.repaintWindow(w) {
