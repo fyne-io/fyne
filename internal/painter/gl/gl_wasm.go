@@ -100,6 +100,13 @@ func (c *xjsContext) BlendFunc(srcFactor, destFactor uint32) {
 	gl.BlendFunc(gl.Enum(srcFactor), gl.Enum(destFactor))
 }
 
+// BlendFuncSeparate falls back to BlendFunc: WebGL has no separate alpha
+// blending and the canvas is cleared with the theme background, so the surface
+// is opaque and its alpha channel is not used.
+func (c *xjsContext) BlendFuncSeparate(srcRGB, dstRGB, _, _ uint32) {
+	gl.BlendFunc(gl.Enum(srcRGB), gl.Enum(dstRGB))
+}
+
 func (c *xjsContext) BufferData(target uint32, points []float32, usage uint32) {
 	gl.BufferData(gl.Enum(target), toLEByteOrder(points...), gl.Enum(usage))
 }
