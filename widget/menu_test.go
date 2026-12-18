@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/driver/desktop"
 	internalWidget "fyne.io/fyne/v2/internal/widget"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
@@ -148,10 +149,128 @@ func TestMenu_SubmenuTallerThanCanvasScrolls(t *testing.T) {
 	assert.LessOrEqual(t, d.AbsolutePositionForObject(last).Y+last.Size().Height, areaSize.Height)
 }
 
+func TestMenu_KeyboardScrollsActiveItemIntoView(t *testing.T) {
+	test.NewTempApp(t)
+
+	w := test.NewTempWindow(t, widget.NewLabel(""))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(200, 200))
+	c := w.Canvas()
+
+	items := make([]*fyne.MenuItem, 40)
+	for i := range items {
+		items[i] = fyne.NewMenuItem(fmt.Sprintf("Item %d", i), nil)
+	}
+	m := widget.NewPopUpMenu(fyne.NewMenu("", items...), c)
+	m.ShowAtPosition(fyne.NewPos(0, 0))
+
+	scroll := menuVScroll(t, m)
+	require.Less(t, scroll.Size().Height, scroll.Content.MinSize().Height,
+		"the test menu must be taller than its viewport")
+
+	// move the active item below the visible area
+	const presses = 20
+	for i := 0; i < presses; i++ {
+		m.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
+	}
+
+	active := m.Menu.Items[presses-1]
+	itemTop := active.Position().Y
+	itemBottom := itemTop + active.Size().Height
+	assert.Greater(t, scroll.Offset.Y, float32(0), "the menu should scroll to reveal the active item")
+	assert.GreaterOrEqual(t, itemTop, scroll.Offset.Y)
+	assert.LessOrEqual(t, itemBottom, scroll.Offset.Y+scroll.Size().Height+1)
+
+	// activating the first item again scrolls back to the top
+	for i := 0; i < presses-1; i++ {
+		m.TypedKey(&fyne.KeyEvent{Name: fyne.KeyUp})
+	}
+	assert.Equal(t, float32(0), scroll.Offset.Y)
+}
+
+func TestMenu_HoverDoesNotScroll(t *testing.T) {
+	test.NewTempApp(t)
+
+	w := test.NewTempWindow(t, widget.NewLabel(""))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(200, 200))
+	c := w.Canvas()
+
+	activated := -1
+	items := make([]*fyne.MenuItem, 40)
+	for i := range items {
+		items[i] = fyne.NewMenuItem(fmt.Sprintf("Item %d", i), func() { activated = i })
+	}
+	m := widget.NewPopUpMenu(fyne.NewMenu("", items...), c)
+	m.ShowAtPosition(fyne.NewPos(0, 0))
+
+	scroll := menuVScroll(t, m)
+	require.Less(t, scroll.Size().Height, scroll.Content.MinSize().Height,
+		"the test menu must be taller than its viewport")
+
+	// find the item cut off by the bottom edge of the viewport
+	viewportBottom := scroll.Offset.Y + scroll.Size().Height
+	hovered := -1
+	for i, item := range m.Menu.Items {
+		top := item.Position().Y
+		if top < viewportBottom && top+item.Size().Height > viewportBottom {
+			hovered = i
+			break
+		}
+	}
+	require.GreaterOrEqual(t, hovered, 0, "expected a partly visible item at the bottom edge")
+
+	hoverable, ok := m.Menu.Items[hovered].(desktop.Hoverable)
+	require.True(t, ok, "menu items should be hoverable")
+	hoverable.MouseIn(&desktop.MouseEvent{})
+
+	m.TriggerLast() // fires the action of the active item
+	assert.Equal(t, hovered, activated, "hovering should activate the item")
+	assert.Equal(t, float32(0), scroll.Offset.Y, "hovering a partly visible item must not scroll the menu")
+}
+
+func TestMenu_RefreshAfterKeyboardScrollKeepsUserScroll(t *testing.T) {
+	test.NewTempApp(t)
+
+	w := test.NewTempWindow(t, widget.NewLabel(""))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(200, 200))
+	c := w.Canvas()
+
+	items := make([]*fyne.MenuItem, 40)
+	for i := range items {
+		items[i] = fyne.NewMenuItem(fmt.Sprintf("Item %d", i), nil)
+	}
+	m := widget.NewPopUpMenu(fyne.NewMenu("", items...), c)
+	m.ShowAtPosition(fyne.NewPos(0, 0))
+
+	scroll := menuVScroll(t, m)
+	for i := 0; i < 20; i++ {
+		m.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
+	}
+	require.Greater(t, scroll.Offset.Y, float32(0), "the menu should scroll to reveal the active item")
+
+	// the keyboard's scroll request is used up: a later refresh keeps where the user scrolled to
+	scroll.ScrollToOffset(fyne.NewPos(0, 0))
+	m.Refresh()
+	assert.Equal(t, float32(0), scroll.Offset.Y)
+}
+
 func TestMenu_ResizeBelowMinSizeGrowsBack(t *testing.T) {
 	test.NewTempApp(t)
 
 	m := widget.NewMenu(fyne.NewMenu("", fyne.NewMenuItem("Foo", nil), fyne.NewMenuItem("Bar", nil)))
 	m.Resize(fyne.NewSize(100, 10)) // e.g. a stale size after a theme change
 	assert.Equal(t, m.MinSize().Height, m.Size().Height)
+}
+
+func menuVScroll(t *testing.T, w fyne.Widget) *internalWidget.Scroll {
+	t.Helper()
+	for _, o := range test.WidgetRenderer(w).Objects() {
+		if s, ok := o.(*internalWidget.Scroll); ok {
+			return s
+		}
+	}
+	require.FailNow(t, "menu renderer has no scroll container")
+	return nil
 }

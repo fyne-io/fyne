@@ -1,13 +1,16 @@
 package widget
 
 import (
+	"fmt"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	internalWidget "fyne.io/fyne/v2/internal/widget"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSelectEntry_Disableable(t *testing.T) {
@@ -77,6 +80,40 @@ func TestSelectEntry_DropDown(t *testing.T) {
 	test.TapCanvas(c, fyne.NewPos(50, 15+3*(theme.Padding()+e.Size().Height)))
 	test.AssertRendersToMarkup(t, "select_entry/dropdown_tapped_C.xml", c)
 	assert.Equal(t, "C", e.Text)
+}
+
+func TestSelectEntry_DropDownKeyboardScrolls(t *testing.T) {
+	test.NewTempApp(t)
+
+	options := make([]string, 40)
+	for i := range options {
+		options[i] = fmt.Sprintf("Option %d", i)
+	}
+	e := NewSelectEntry(options)
+	w := test.NewWindow(e)
+	defer w.Close()
+	w.Resize(fyne.NewSize(200, 200))
+	e.Resize(e.MinSize().Max(fyne.NewSize(130, 0)))
+	e.Move(fyne.NewPos(10, 10))
+
+	test.Tap(e.ActionItem.(fyne.Tappable))
+	require.NotNil(t, e.popUp)
+
+	var scroll *internalWidget.Scroll
+	for _, o := range test.WidgetRenderer(e.popUp).Objects() {
+		if s, ok := o.(*internalWidget.Scroll); ok {
+			scroll = s
+		}
+	}
+	require.NotNil(t, scroll, "the drop-down should have a scroll container")
+	require.Less(t, scroll.Size().Height, scroll.Content.MinSize().Height,
+		"the test drop-down must be taller than its viewport")
+
+	const presses = 20
+	for i := 0; i < presses; i++ {
+		e.popUp.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
+	}
+	assert.Greater(t, scroll.Offset.Y, float32(0), "the drop-down should scroll to reveal the active item")
 }
 
 func TestSelectEntry_DropDownMove(t *testing.T) {
