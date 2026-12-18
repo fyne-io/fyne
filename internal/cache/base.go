@@ -83,6 +83,8 @@ func CleanCanvas(canvas fyne.Canvas) {
 
 		cinfo.replaced.Store(true)
 		canvases.Delete(obj)
+		// primitives can be in a theme scope too, and the scope holds on to its ThemeOverride
+		overrides.Delete(obj)
 
 		wid, ok := obj.(fyne.Widget)
 		if !ok {
@@ -94,7 +96,6 @@ func CleanCanvas(canvas fyne.Canvas) {
 		}
 		rinfo.destroyed.Store(true)
 		rinfo.renderer.Destroy()
-		overrides.Delete(wid)
 		return true
 	})
 }

@@ -175,6 +175,28 @@ func TestCleanCanvas(t *testing.T) {
 	assert.Equal(t, 42, destroyedRenderersCnt)
 }
 
+func TestCleanCanvas_ThemeOverrides(t *testing.T) {
+	testClearAll()
+
+	dcanvas1 := &dummyCanvas{}
+	dcanvas2 := &dummyCanvas{}
+
+	text := &dummyObject{}
+	OverrideTheme(text, nil)
+	SetCanvasForObject(text, dcanvas1, nil)
+	wid := &dummyWidget{}
+	OverrideTheme(wid, nil)
+	SetCanvasForObject(wid, dcanvas1, nil)
+	other := &dummyObject{}
+	OverrideTheme(other, nil)
+	SetCanvasForObject(other, dcanvas2, nil)
+
+	CleanCanvas(dcanvas1)
+	assert.Empty(t, WidgetScopeID(text))
+	assert.Empty(t, WidgetScopeID(wid))
+	assert.NotEmpty(t, WidgetScopeID(other))
+}
+
 func Test_expiringCache(t *testing.T) {
 	tm := &timeMock{}
 	tm.setTime(10, 10)
@@ -194,6 +216,10 @@ func Test_expiringCache(t *testing.T) {
 
 type dummyCanvas struct {
 	fyne.Canvas
+}
+
+type dummyObject struct {
+	fyne.CanvasObject
 }
 
 type dummyWidget struct {
@@ -261,6 +287,7 @@ func testClearAll() {
 	objectTextures.Clear()
 	renderers.Clear()
 	blurKernels.Clear()
+	overrides.Clear()
 	timeNow = time.Now
 	refreshNow()
 }
