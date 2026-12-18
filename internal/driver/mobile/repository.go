@@ -13,6 +13,7 @@ var (
 	_ repository.ListableRepository     = (*mobileFileRepo)(nil)
 	_ repository.WritableRepository     = (*mobileFileRepo)(nil)
 	_ repository.AppendableRepository   = (*mobileFileRepo)(nil)
+	_ repository.SeekableRepository     = (*mobileFileRepo)(nil)
 )
 
 type mobileFileRepo struct{}
@@ -66,6 +67,10 @@ func (*mobileFileRepo) Parent(u fyne.URI) (fyne.URI, error) {
 
 func (*mobileFileRepo) Reader(u fyne.URI) (fyne.URIReadCloser, error) {
 	return fileReaderForURI(u)
+}
+
+func (*mobileFileRepo) ReadSeeker(u fyne.URI) (fyne.URIReadSeekCloser, error) {
+	return fileReadSeekerForURI(u)
 }
 
 func (*mobileFileRepo) Writer(u fyne.URI) (fyne.URIWriteCloser, error) {

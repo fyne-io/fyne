@@ -21,6 +21,15 @@ type URIReadCloser interface {
 	URI() URI
 }
 
+// URIReadSeekCloser is a URIReadCloser that also supports random access through Seek.
+// Not all data sources can provide this, see [fyne.io/fyne/v2/storage.ReadSeeker].
+//
+// Since: 2.9
+type URIReadSeekCloser interface {
+	URIReadCloser
+	io.Seeker
+}
+
 // URIWriteCloser represents a cross platform data writer for a file resource.
 // This will normally refer to a local file resource.
 type URIWriteCloser interface {

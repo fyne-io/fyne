@@ -4,6 +4,7 @@ package mobile
 
 import (
 	"io"
+	"os"
 
 	"fyne.io/fyne/v2"
 	intRepo "fyne.io/fyne/v2/internal/repository"
@@ -23,6 +24,11 @@ func existsURI(fyne.URI) (bool, error) {
 func nativeFileOpen(*fileOpen) (io.ReadCloser, error) {
 	// no-op as we use the internal FileRepository
 	return nil, nil
+}
+
+func nativeFileOpenSeekable(fyne.URI) (*os.File, func() error, error) {
+	// not used as we use the internal FileRepository
+	return nil, nil, repository.ErrOperationNotSupported
 }
 
 func nativeFileSave(*fileSave, bool) (io.WriteCloser, error) {

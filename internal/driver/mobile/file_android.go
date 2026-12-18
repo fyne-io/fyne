@@ -11,6 +11,8 @@ package mobile
 bool deleteURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr);
 bool existsURI(uintptr_t jni_env, uintptr_t ctx, char* uriCstr);
 void* openStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr);
+void* openFileDescriptor(uintptr_t jni_env, uintptr_t ctx, char* uriCstr, int* fd);
+void closeFileDescriptor(uintptr_t jni_env, uintptr_t ctx, void* pfd);
 char* readStream(uintptr_t jni_env, uintptr_t ctx, void* stream, int len, int* total);
 void* saveStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr, bool truncate);
 void writeStream(uintptr_t jni_env, uintptr_t ctx, void* stream, char* data, int len);
@@ -21,12 +23,14 @@ import "C"
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"sync"
 	"unsafe"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/internal/driver/mobile/app"
+	intRepo "fyne.io/fyne/v2/internal/repository"
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/storage/repository"
 )
@@ -121,6 +125,54 @@ func nativeFileOpen(f *fileOpen) (io.ReadCloser, error) {
 	stream := &javaStream{}
 	stream.stream = ret
 	return stream, nil
+}
+
+// fdPermissionDenied matches FD_PERMISSION_DENIED in android.c
+const fdPermissionDenied = -2
+
+func nativeFileOpenSeekable(u fyne.URI) (*os.File, func() error, error) {
+	if u == nil || u.String() == "" {
+		return nil, nil, storage.ErrNotExists
+	}
+	if u.Scheme() == fyne.URISchemeFile {
+		f, err := intRepo.OpenSeekable(u.Path())
+		return f, nil, err
+	}
+
+	uriStr := C.CString(u.String())
+	defer C.free(unsafe.Pointer(uriStr))
+
+	var pfd unsafe.Pointer
+	fd := C.int(-1)
+	err := app.RunOnJVM(func(_, env, ctx uintptr) error {
+		pfd = C.openFileDescriptor(C.uintptr_t(env), C.uintptr_t(ctx), uriStr, &fd)
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	if pfd == nil {
+		if fd == fdPermissionDenied {
+			return nil, nil, &fs.PathError{Op: "open", Path: u.String(), Err: fs.ErrPermission}
+		}
+		return nil, nil, repository.ErrOperationNotSupported
+	}
+
+	closeParcel := func() error {
+		return app.RunOnJVM(func(_, env, ctx uintptr) error {
+			C.closeFileDescriptor(C.uintptr_t(env), C.uintptr_t(ctx), pfd)
+			return nil
+		})
+	}
+
+	f := os.NewFile(uintptr(fd), u.String())
+	if err = intRepo.CheckSeekable(f); err != nil {
+		_ = f.Close()
+		_ = closeParcel()
+		return nil, nil, err
+	}
+
+	return f, closeParcel, nil
 }
 
 func saveStream(uri string, truncate bool) unsafe.Pointer {

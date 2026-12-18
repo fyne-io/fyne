@@ -257,6 +257,48 @@ func Reader(u fyne.URI) (fyne.URIReadCloser, error) {
 	return repo.Reader(u)
 }
 
+// ReadSeeker returns a URIReadSeekCloser set up to read from the resource that
+// the URI references, with support for seeking within it. This is useful for
+// APIs that require random access, such as [net/http.ServeContent].
+//
+// Each call opens a new reader, which must be closed when it is no longer
+// needed. A reader must not be used from multiple goroutines at the same time.
+//
+// This method can fail in several ways:
+//
+//   - Different permissions or credentials are required to read the
+//     referenced resource.
+//
+//   - The resource does not exist, or attempting to open it depended on a
+//     lower level operation such as a filesystem access that has failed.
+//
+//   - The resource can be read but does not support seeking, for example an
+//     Android content provider that streams its data. In this case
+//     repository.ErrOperationNotSupported is returned and the caller can
+//     fall back to Reader(). On iOS this is currently always the case.
+//
+//   - If the repository registered for the scheme of the given URI is not
+//     a SeekableRepository, then this method will fail with a
+//     repository.ErrOperationNotSupported.
+//
+// ReadSeeker is backed by the repository system - this function calls
+// into a scheme-specific implementation from a registered repository.
+//
+// Since: 2.9
+func ReadSeeker(u fyne.URI) (fyne.URIReadSeekCloser, error) {
+	repo, err := repository.ForURI(u)
+	if err != nil {
+		return nil, err
+	}
+
+	srepo, ok := repo.(repository.SeekableRepository)
+	if !ok {
+		return nil, repository.ErrOperationNotSupported
+	}
+
+	return srepo.ReadSeeker(u)
+}
+
 // CanRead determines if a given URI could be written to using the Reader()
 // method. It is preferred to check if a URI is readable using this method
 // before calling Reader(), because the underlying operations required to
