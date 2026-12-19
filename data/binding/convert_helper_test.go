@@ -28,6 +28,15 @@ func TestStripPrecision(t *testing.T) {
 
 	format = "foo=%.f"
 	assert.Equal(t, "foo=%f", stripFormatPrecision(format))
+
+	format = "flag=%t"
+	assert.Equal(t, "flag=%t", stripFormatPrecision(format))
+
+	format = "%d files"
+	assert.Equal(t, "%d files", stripFormatPrecision(format))
+
+	format = "%s: %.2f"
+	assert.Equal(t, "%s: %f", stripFormatPrecision(format))
 }
 
 func TestURIFromStringHelper(t *testing.T) {
