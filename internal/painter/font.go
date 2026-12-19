@@ -44,9 +44,12 @@ const (
 )
 
 var (
-	fm           *fontscan.FontMap
-	fontScanLock sync.Mutex
-	loaded       bool
+	fm       *fontscan.FontMap
+	fontLang language.LangID
+	// fontScanLock guards the font map and the language shared by all styles and theme scopes.
+	fontScanLock   sync.Mutex
+	loaded         bool
+	fontLangLoaded bool
 )
 
 var (
@@ -76,8 +79,11 @@ func lookupLangFont(family string, aspect font.Aspect) *font.Face {
 	}
 
 	fm.SetQuery(fontscan.Query{Families: []string{family}, Aspect: aspect})
-	l, _ := language.NewLangID(language.NewLanguage(lang.SystemLocale().LanguageString()))
-	return fm.ResolveFaceForLang(l)
+	if !fontLangLoaded {
+		fontLang, _ = language.NewLangID(language.NewLanguage(lang.SystemLocale().LanguageString()))
+		fontLangLoaded = true
+	}
+	return fm.ResolveFaceForLang(fontLang)
 }
 
 func lookupRuneFont(r rune, family string, aspect font.Aspect) *font.Face {
@@ -196,6 +202,10 @@ func CachedFontFace(style fyne.TextStyle, source fyne.Resource, o fyne.CanvasObj
 
 // ClearFontCache is used to remove cached fonts in the case that we wish to re-load Font faces
 func ClearFontCache() {
+	fontScanLock.Lock()
+	fontLangLoaded = false
+	fontScanLock.Unlock()
+
 	fontCacheGeneration.Add(1)
 	fontCache.Clear()
 	fontCustomCache.Clear()

@@ -3,6 +3,7 @@ package painter
 import (
 	"testing"
 
+	"github.com/go-text/typesetting/language"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -28,6 +29,41 @@ type newResourceTheme struct {
 func (n newResourceTheme) Font(fyne.TextStyle) fyne.Resource {
 	*n.calls++
 	return fyne.NewStaticResource("loaded.ttf", theme.DefaultTextFont().Content())
+}
+
+func TestCachedFontFace_ReusesLocaleAcrossStylesAndScopes(t *testing.T) {
+	useHanFonts(t)
+	ClearFontCache()
+	t.Cleanup(ClearFontCache)
+	require.False(t, fontLangLoaded)
+
+	regular := CachedFontFace(fyne.TextStyle{}, nil, nil)
+	require.True(t, fontLangLoaded)
+	systemLang := fontLang
+
+	// Use a different valid language to detect when a lookup overwrites the cache.
+	cached, _ := language.NewLangID("ja")
+	if cached == systemLang {
+		cached, _ = language.NewLangID("en")
+	}
+	fontLang = cached
+	bold := CachedFontFace(fyne.TextStyle{Bold: true}, nil, nil)
+	require.NotSame(t, regular, bold)
+	assert.Equal(t, cached, fontLang)
+
+	text := canvas.NewText("text", nil)
+	scope := cache.OverrideTheme(text, theme.DefaultTheme())
+	scoped := CachedFontFace(fyne.TextStyle{}, nil, text)
+	require.NotSame(t, regular, scoped)
+	rescope(text, theme.DefaultTheme(), scope)
+	require.NotSame(t, scoped, CachedFontFace(fyne.TextStyle{}, nil, text))
+	assert.Equal(t, cached, fontLang)
+
+	ClearFontCache()
+	require.False(t, fontLangLoaded)
+	CachedFontFace(fyne.TextStyle{}, nil, nil)
+	require.True(t, fontLangLoaded)
+	assert.Equal(t, systemLang, fontLang)
 }
 
 func TestCachedFontFace_OverrideScopesShareFaces(t *testing.T) {
