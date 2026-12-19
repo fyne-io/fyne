@@ -207,7 +207,7 @@ type Attribute struct {
 	NS         PoolRef
 	Name       PoolRef
 	RawValue   PoolRef // The original raw string value of this attribute.
-	TypedValue Data    // Processesd typed value of this attribute.
+	TypedValue Data    // Processed typed value of this attribute.
 }
 
 // UnmarshalBinary creates the attribute end from binary data

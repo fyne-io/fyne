@@ -5,7 +5,7 @@ go 1.22.0
 require (
 	fyne.io/systray v1.12.3-0.20260810170012-af4e8e793ec4
 	github.com/BurntSushi/toml v1.6.0
-	github.com/FyshOS/fancyfs v0.0.1
+	github.com/FyshOS/fancyfs v0.0.2
 	github.com/anthonynsimon/bild v0.14.0
 	github.com/fogleman/gg v1.3.0
 	github.com/fsnotify/fsnotify v1.9.0

@@ -4,6 +4,7 @@ package gl
 
 import (
 	"strings"
+	"sync"
 	"unsafe"
 
 	"github.com/go-gl/gl/v2.1/gl"
@@ -307,6 +308,40 @@ func (*coreContext) TexSubImage2D(target uint32, level, x, y, width, height int,
 		typ,
 		gl.Ptr(data),
 	)
+}
+
+func (*coreContext) TexImageBGRA2D(target uint32, level, width, height int, opaque bool, data []uint8) {
+	// A texture asked for as RGBA is laid out as-is. The alpha of opaque values is passed over when sampling.
+	internalFormat := int32(gl.RGBA)
+	swizzle := opaque && hasTextureSwizzle()
+	if opaque && !swizzle {
+		internalFormat = gl.RGB // costs a conversion in some drivers
+	}
+	gl.TexImage2D(
+		target,
+		int32(level), //gosec:disable G115 -- we are fine with limiting the value range here
+		internalFormat,
+		int32(width),  //gosec:disable G115 -- we are fine with limiting the value range here
+		int32(height), //gosec:disable G115 -- we are fine with limiting the value range here
+		0,
+		gl.BGRA,
+		gl.UNSIGNED_BYTE,
+		gl.Ptr(data),
+	)
+	if swizzle {
+		gl.TexParameteri(target, gl.TEXTURE_SWIZZLE_A, gl.ONE)
+	}
+}
+
+// hasTextureSwizzle returns whether a texture can be told to give a fixed
+// value for one of its channels in place of the one stored.
+var hasTextureSwizzle = sync.OnceValue(func() bool {
+	extensions := gl.GoStr(gl.GetString(gl.EXTENSIONS))
+	return strings.Contains(extensions, "GL_ARB_texture_swizzle") || strings.Contains(extensions, "GL_EXT_texture_swizzle")
+})
+
+func (c *coreContext) TexSubImageBGRA2D(target uint32, level, x, y, width, height int, data []uint8) {
+	c.TexSubImage2D(target, level, x, y, width, height, gl.BGRA, gl.UNSIGNED_BYTE, data)
 }
 
 func (*coreContext) TexParameteri(target, param uint32, value int32) {

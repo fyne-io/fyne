@@ -102,7 +102,9 @@ type overrideRenderer struct {
 	objs []fyne.CanvasObject
 }
 
-func (*overrideRenderer) Destroy() {
+// Destroy frees any resources associated with this ThemeOverride renderer.
+func (r *overrideRenderer) Destroy() {
+	painter.ReleaseFontScope(r.parent.scope)
 }
 
 func (r *overrideRenderer) Layout(s fyne.Size) {

@@ -25,6 +25,9 @@ const (
 	VariantNameUserPreference // locally used in builtinTheme for backward compatibility
 )
 
+// ReloadSystem re-reads the user's system theme file. It is set by the public theme package.
+var ReloadSystem = func() {}
+
 var (
 	colorLightOnPrimaryBlue   = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 	colorLightOnPrimaryBrown  = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}

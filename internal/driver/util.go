@@ -80,6 +80,64 @@ func FindObjectAtPositionMatching(mouse fyne.Position, matches func(object fyne.
 	return found, foundPos, layer
 }
 
+// CanScroll returns how much of the scroll delta the object is able to scroll by.
+// Anything that is not a [fyne.PartialScrollable] is assumed to accept every scroll.
+func CanScroll(o fyne.CanvasObject, delta fyne.Delta) fyne.Delta {
+	if partial, ok := o.(fyne.PartialScrollable); ok {
+		return partial.CanScroll(delta)
+	}
+	return delta
+}
+
+// SendScroll delivers a scroll of delta at the absolute position pos.
+// The find function must return the top-most object at pos that passes the given test, and where pos is inside it.
+//
+// Each axis of the scroll goes to the innermost [fyne.Scrollable] that can scroll that way, so a
+// [fyne.PartialScrollable] that cannot (wrong direction, or it has reached its limit) is passed over for its parent.
+// If nothing can scroll then the innermost scrollable gets the event, as it did before PartialScrollable existed.
+func SendScroll(pos fyne.Position, delta fyne.Delta,
+	find func(test func(fyne.CanvasObject) bool) (fyne.CanvasObject, fyne.Position),
+) {
+	isScrollable := func(o fyne.CanvasObject) bool {
+		_, ok := o.(fyne.Scrollable)
+		return ok
+	}
+	// each axis is asked about on its own, so that one cannot answer for the other
+	target := func(d fyne.Delta) (fyne.CanvasObject, fyne.Position) {
+		if d.IsZero() {
+			return nil, fyne.Position{}
+		}
+		return find(func(o fyne.CanvasObject) bool {
+			return isScrollable(o) && !CanScroll(o, d).IsZero()
+		})
+	}
+	send := func(o fyne.CanvasObject, objPos fyne.Position, d fyne.Delta) {
+		scroll, ok := o.(fyne.Scrollable)
+		if !ok {
+			return
+		}
+		scroll.Scrolled(&fyne.ScrollEvent{
+			PointEvent: fyne.PointEvent{Position: objPos, AbsolutePosition: pos},
+			Scrolled:   d,
+		})
+	}
+
+	xObj, xPos := target(fyne.Delta{DX: delta.DX})
+	yObj, yPos := target(fyne.Delta{DY: delta.DY})
+	switch {
+	case xObj == nil && yObj == nil:
+		o, objPos := find(isScrollable)
+		send(o, objPos, delta)
+	case xObj == nil || xObj == yObj:
+		send(yObj, yPos, delta)
+	case yObj == nil:
+		send(xObj, xPos, delta)
+	default: // each axis has a different taker
+		send(xObj, xPos, fyne.Delta{DX: delta.DX})
+		send(yObj, yPos, fyne.Delta{DY: delta.DY})
+	}
+}
+
 // ReverseWalkVisibleObjectTree will walk an object tree in reverse order for all visible objects
 // executing the passed functions following the following rules:
 // - beforeChildren is called for the start obj before traversing its children

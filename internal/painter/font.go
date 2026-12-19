@@ -5,10 +5,12 @@ import (
 	"hash/maphash"
 	"image/color"
 	"image/draw"
+	"maps"
 	"math"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/go-text/render"
@@ -47,7 +49,10 @@ var (
 	loaded       bool
 )
 
-var shaper = &shaping.HarfbuzzShaper{}
+var (
+	shaper              = &shaping.HarfbuzzShaper{}
+	fontCacheGeneration atomic.Uint64
+)
 
 func loadMap() {
 	loaded = true
@@ -191,26 +196,42 @@ func CachedFontFace(style fyne.TextStyle, source fyne.Resource, o fyne.CanvasObj
 
 // ClearFontCache is used to remove cached fonts in the case that we wish to re-load Font faces
 func ClearFontCache() {
+	fontCacheGeneration.Add(1)
 	fontCache.Clear()
 	fontCustomCache.Clear()
 	parsedFonts.Clear()
 
 	runBufferMut.Lock()
 	clear(shapeCache)
+	shaper = &shaping.HarfbuzzShaper{}
 	runBufferMut.Unlock()
 }
 
-// ReleaseFontScope drops the faces cached for a theme scope that is no longer in use.
+// ReleaseFontScope drops the faces cached for a theme scope that is no longer in use,
+// and the strings shaped with them.
 func ReleaseFontScope(scope string) {
 	if scope == "" {
 		return
 	}
-	fontCache.Range(func(id cacheID, _ *FontCacheItem) bool {
+	var released []*dynamicFontMap
+	fontCache.Range(func(id cacheID, item *FontCacheItem) bool {
 		if id.scope == scope {
 			fontCache.Delete(id)
+			if faces, ok := item.Fonts.(*dynamicFontMap); ok {
+				released = append(released, faces)
+			}
 		}
 		return true
 	})
+	if len(released) == 0 {
+		return
+	}
+
+	runBufferMut.Lock()
+	maps.DeleteFunc(shapeCache, func(key shapeKey, _ *shapedString) bool {
+		return slices.Contains(released, key.faces)
+	})
+	runBufferMut.Unlock()
 }
 
 // DrawString draws a string into an image.

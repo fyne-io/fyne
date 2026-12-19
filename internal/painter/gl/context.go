@@ -50,3 +50,13 @@ type context interface {
 	VertexAttribPointerWithOffset(attribute Attribute, size int, typ uint32, normalized bool, stride, offset int)
 	Viewport(x, y, width, height int)
 }
+
+// bgraContext is a context that can also take the pixels of a texture in blue,
+// green, red, alpha order, so that a [canvas.BGRA] need not be converted.
+type bgraContext interface {
+	// TexImageBGRA2D is TexImage2D for pixels in that order. The alpha of the
+	// pixels is not kept if they are opaque.
+	TexImageBGRA2D(target uint32, level, width, height int, opaque bool, data []uint8)
+	// TexSubImageBGRA2D is TexSubImage2D for pixels in that order.
+	TexSubImageBGRA2D(target uint32, level, x, y, width, height int, data []uint8)
+}

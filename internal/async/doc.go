@@ -1,8 +1,8 @@
 // Package async provides unbounded channel and queue structures that are
 // designed for caching unlimited number of a concrete type. For better
-// performance, a given type should be less or euqal than 16 bytes.
+// performance, a given type should be less or equal than 16 bytes.
 //
-// The difference of an unbounded channel or queue is that unbounde channels
+// The difference of an unbounded channel or queue is that unbounded channels
 // can utilize select and channel semantics, whereas queue cannot. A user of
 // this package should balance this tradeoff. For instance, an unbounded
 // channel can provide zero waiting cost when trying to receiving an object

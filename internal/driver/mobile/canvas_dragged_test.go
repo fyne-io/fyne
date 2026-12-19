@@ -107,3 +107,30 @@ func Test_canvas_DraggedCompanionUsesPressTarget(t *testing.T) {
 	assert.Equal(t, fyne.NewPos(0, 10), leftParent.Offset)
 	assert.Equal(t, fyne.NewPos(0, 0), rightParent.Offset)
 }
+
+func Test_canvas_Dragged_limitMovesToParent(t *testing.T) {
+	childScroll := container.NewVScroll(widget.NewLabel("1\n2\n3\n4\n5\n6"))
+	childScroll.SetMinSize(fyne.NewSize(40, 60))
+	parentScroll := container.NewVScroll(container.NewVBox(childScroll, widget.NewLabel("Hi\nHi\nHi\nHi\nHi\nHi")))
+	c := newCanvas(fyne.CurrentDevice()).(*canvas)
+	c.SetContent(parentScroll)
+	c.Resize(fyne.NewSize(40, 80))
+	drag := func(wid fyne.Draggable, ev *fyne.DragEvent) {
+		wid.Dragged(ev)
+	}
+
+	// the child is at the top, so dragging down (scrolling up) is the parent's, which has nowhere to go either
+	c.tapDown(fyne.NewPos(10, 30), 0)
+	c.tapMove(fyne.NewPos(10, 20), 0, drag)
+	c.tapUp(fyne.NewPos(10, 20), 0, nil, nil, nil, drag)
+	assert.Greater(t, childScroll.Offset.Y, float32(0))
+	assert.Equal(t, float32(0), parentScroll.Offset.Y)
+
+	childScroll.ScrollToBottom()
+	bottom := childScroll.Offset.Y
+	c.tapDown(fyne.NewPos(10, 30), 1)
+	c.tapMove(fyne.NewPos(10, 20), 1, drag)
+	c.tapUp(fyne.NewPos(10, 20), 1, nil, nil, nil, drag)
+	assert.Equal(t, bottom, childScroll.Offset.Y)
+	assert.Greater(t, parentScroll.Offset.Y, float32(0))
+}

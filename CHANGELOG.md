@@ -3,6 +3,39 @@
 This file lists the main changes with each version of the Fyne toolkit.
 More detailed release notes can be found on the [releases page](https://github.com/fyne-io/fyne/releases). 
 
+## 2.8.5 - 15 Dec 2026
+
+### Fixed
+
+* CVE(TBD) Powershell injection via notifications API (GHSA-558x-h934-5rwc)
+* Fix bug where the mobile screen insets didn't update on rotate (#6731)
+* Mouse wheel scrolling disabled when the pointer is over a sticky column in widget.Table (#6214)
+* Windows: window minimized on a secondary monitor with a different scale restores at its minimum size (#6688)
+* Improve memory usage with shared parsed fonts between theme scopes
+* Bad console error on not existing directories (#4048)
+* Fonts parsed before a theme change are never freed (#6619)
+* Fix issue where Fyne system theme would not update at runtime
+
+
+## 2.8.4 - 5 Dec 2026
+
+### Changed
+
+* Complete the web driver by implementing file/folder open and file save (#1646, #2737, #2738)
+* Updated Russian translations
+
+### Fixed
+
+* wasm: missing cache support (#6141)
+* widget.Entry: Button as ActionItem is misaligned on 1920x1080 display (#6316)
+* Software painter panics on canvas.Rectangle with nil FillColor (#6702)
+* GridWrap could show blank space after being resized whilst scrolled
+* Text after a missing glyph was drawn too far right and measured too wide
+* Possible memory leak when using a custom theme in a text heavy application (#6713)
+* Web: possible hang when the browser window regained focus
+* Objects inside some containers were refreshed multiple times on theme change
+
+
 ## 2.8.3 - 24 Nov 2026
 
 ### Changed
