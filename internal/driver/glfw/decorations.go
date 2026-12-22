@@ -53,11 +53,11 @@ type decoratedWindow struct {
 	size fyne.Size
 }
 
-// windowContent returns the object to put on the canvas. On Wayland, when the
-// window has no system decorations, the application content is wrapped with the
-// vanilla title bar, shadow and rounded corners.
+// windowContent returns the object to put on the canvas. On Wayland, decorated
+// windows use client-side decorations instead of libdecor; undecorated windows
+// keep the application content alone.
 func (w *window) windowContent() fyne.CanvasObject {
-	if w.decorate || !build.IsWayland || w.appContent == nil {
+	if !w.needsDecorations() {
 		w.decorations = nil
 		return w.appContent
 	}
@@ -68,7 +68,7 @@ func (w *window) windowContent() fyne.CanvasObject {
 
 // decoratedWindow reports whether this window draws its own decorations.
 func (w *window) needsDecorations() bool {
-	return !w.decorate && build.IsWayland && w.appContent != nil
+	return w.decorate && build.IsWayland && w.appContent != nil
 }
 
 // refreshDecorations re-applies the decoration geometry after the window was
