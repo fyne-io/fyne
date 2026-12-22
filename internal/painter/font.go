@@ -504,18 +504,18 @@ func shapeString(faces shaping.Fontmap, s string, textSize fixed.Int26_6) *shape
 	segmenter := &shaping.Segmenter{}
 	for _, in := range splitEmojiSequences(in, faces, segmenter) {
 		inEnd := in.RunEnd
-		runStart := in.RunStart
+		inStart := in.RunStart
 
 		pending := false
 		for i, r := range in.Text[in.RunStart:in.RunEnd] {
 			if r == '\t' {
 				if pending {
-					in.RunEnd = runStart + i
+					in.RunEnd = inStart + i
 					shaped.steps = append(shaped.steps, shapeStep{out: shaper.Shape(in)})
 				}
 				shaped.steps = append(shaped.steps, shapeStep{tab: true})
 
-				in.RunStart = runStart + i + 1
+				in.RunStart = inStart + i + 1
 				in.RunEnd = inEnd
 				pending = false
 			} else {
