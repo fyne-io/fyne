@@ -1,4 +1,4 @@
-//go:build wayland && !wasm && !test_web_driver
+//go:build !wasm && !test_web_driver
 
 package glfw
 
@@ -12,11 +12,22 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	softwaredriver "fyne.io/fyne/v2/driver/software"
+	"fyne.io/fyne/v2/internal/build"
 	softpainter "fyne.io/fyne/v2/internal/painter/software"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
+
+// enableWayland marks the runtime as Wayland for the decoration layout. The
+// upstream default build selects Wayland at runtime, so the tests exercise the
+// decorated paths without relying on the explicit wayland build tag.
+func enableWayland(t *testing.T) {
+	t.Helper()
+	previous := build.IsWayland
+	build.IsWayland = true
+	t.Cleanup(func() { build.IsWayland = previous })
+}
 
 // TestDecoratedWindowReservesMenuSpace checks that a main menu is laid out
 // inside the decorated body instead of being drawn at the raw surface edge.
@@ -24,6 +35,7 @@ import (
 // started below it: the top corners were square, the top shadow was missing and
 // the bar was wider than the body.
 func TestDecoratedWindowReservesMenuSpace(t *testing.T) {
+	enableWayland(t)
 	app := test.NewApp()
 	defer test.NewApp()
 	setDarkTestTheme(app)
@@ -92,6 +104,7 @@ func TestDecoratedWindowReservesMenuSpace(t *testing.T) {
 // VBox used to give the content its MinSize only, leaving a gap at the bottom;
 // the content must fill the body whether a menu is present or not.
 func TestDecoratedWindowContentReachesBottom(t *testing.T) {
+	enableWayland(t)
 	app := test.NewApp()
 	defer test.NewApp()
 	setDarkTestTheme(app)
@@ -133,6 +146,7 @@ func TestDecoratedWindowContentReachesBottom(t *testing.T) {
 // active: the surface grows by the title bar, menu and shadow margin instead
 // of shrinking the content.
 func TestWindowResizeAddsDecorationChrome(t *testing.T) {
+	enableWayland(t)
 	app := test.NewApp()
 	defer test.NewApp()
 	setDarkTestTheme(app)
