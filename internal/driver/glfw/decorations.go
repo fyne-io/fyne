@@ -4,6 +4,7 @@ package glfw
 
 import (
 	"image/color"
+	"math"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -311,11 +312,12 @@ func (r *decoratedWindowRenderer) Objects() []fyne.CanvasObject {
 
 func (*decoratedWindowRenderer) Destroy() {}
 
-// decoratedTitleBar builds the vanilla header bar: title on the left, window
-// buttons on the right, and a drag area behind them. It also returns the
+// decoratedTitleBar builds the vanilla header bar: title centred in the bar,
+// window buttons on the right, and a drag area behind them. It also returns the
 // background of the bar, so its colour can follow the focus of the window.
 func (w *window) decoratedTitleBar() (fyne.CanvasObject, *canvas.Rectangle) {
 	title := widget.NewLabel(w.title)
+	title.Alignment = fyne.TextAlignCenter
 	title.TextStyle = fyne.TextStyle{Bold: true}
 	title.Truncation = fyne.TextTruncateEllipsis
 	w.titleLabel = title
@@ -330,7 +332,7 @@ func (w *window) decoratedTitleBar() (fyne.CanvasObject, *canvas.Rectangle) {
 	titleBox := container.NewVBox(layout.NewSpacer(), title, layout.NewSpacer())
 
 	background := canvas.NewRectangle(titleBarColor(w.hasFocus))
-	bar := container.NewPadded(container.New(decoratedTitleBarLayout{}, drag, titleBox, buttons))
+	bar := container.NewPadded(container.New(decoratedTitleBarLayout{title: title}, drag, titleBox, buttons))
 	return container.NewStack(background, bar), background
 }
 
@@ -345,11 +347,15 @@ func titleBarColor(focused bool) color.Color {
 	return theme.Color(theme.ColorNameMenuBackground)
 }
 
-// decoratedTitleBarLayout lays the drag area over the whole bar, the title on
-// the left and the window buttons on the right. A plain border would give the
-// title only its MinSize, which for an ellipsis-truncated label is the width of
-// the ellipsis itself, so the bar used to show a lone "…".
-type decoratedTitleBarLayout struct{}
+// decoratedTitleBarLayout lays the drag area over the whole bar, the title
+// centred in the bar and the window buttons on the right. The title is
+// centred relative to the whole bar as freedesktop decorations do, and only
+// shifts left when it would otherwise overlap the buttons. A plain border
+// would give the title only its MinSize, which for an ellipsis-truncated label
+// is the width of the ellipsis itself, so the bar used to show a lone "…".
+type decoratedTitleBarLayout struct {
+	title *widget.Label
+}
 
 func (decoratedTitleBarLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 	buttons := objects[2].MinSize()
@@ -357,7 +363,7 @@ func (decoratedTitleBarLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(buttons.Width+decorationTitleMinWidth, height)
 }
 
-func (decoratedTitleBarLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+func (l decoratedTitleBarLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	drag, title, buttons := objects[0], objects[1], objects[2]
 
 	buttonsSize := buttons.MinSize()
@@ -369,8 +375,27 @@ func (decoratedTitleBarLayout) Layout(objects []fyne.CanvasObject, size fyne.Siz
 	drag.Move(fyne.NewPos(0, 0))
 
 	padding := theme.Padding()
-	title.Resize(fyne.NewSize(max(dragWidth-2*padding, 0), size.Height))
-	title.Move(fyne.NewPos(padding, 0))
+	maxTitleWidth := max(dragWidth-2*padding, 0)
+	titleWidth := maxTitleWidth
+	if l.title != nil {
+		// Give the label just the room its text needs so the alignment can
+		// centre it on the bar rather than on the space left of the buttons.
+		// A label reserves the theme inner padding on both sides of its text,
+		// and ellipsis truncation compares against an integer width, so add
+		// that padding and keep a pixel of slack for rounding.
+		textWidth := fyne.MeasureText(l.title.Text, theme.TextSize(), l.title.TextStyle).Width
+		textWidth = float32(math.Ceil(float64(textWidth))) + 1 + 2*theme.Size(theme.SizeNameInnerPadding)
+		if textWidth < titleWidth {
+			titleWidth = textWidth
+		}
+	}
+	// Keep the title clear of the buttons, but only move it off-centre as
+	// much as needed.
+	x := (size.Width - titleWidth) / 2
+	maxX := max(dragWidth-padding-titleWidth, padding)
+	x = min(max(x, padding), maxX)
+	title.Resize(fyne.NewSize(titleWidth, size.Height))
+	title.Move(fyne.NewPos(x, 0))
 }
 
 // --- window buttons ---------------------------------------------------------
