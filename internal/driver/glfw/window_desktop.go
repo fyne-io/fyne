@@ -78,10 +78,11 @@ type window struct {
 	csdMargin      int
 	appContent     fyne.CanvasObject
 	decorations    *decoratedWindow
-	titleLabel     *widget.Label
+	titleLabel     *widget.RichText
 	onStateChanged func()
 	maximized      bool
 	hasFocus       bool
+	focusHoldUntil time.Time
 	tiledEdges     int
 	tiledWidth     int
 	tiledHeight    int
@@ -822,8 +823,17 @@ func (w *window) charInput(_ *glfw.Window, char rune) {
 func (w *window) focused(_ *glfw.Window, focused bool) {
 	w.processFocused(focused)
 
-	// The decorations follow the focus: the title bar takes a shade of its own
-	// and the shadow steps back while the window is not active.
+	// A Wayland compositor may report a transient focus loss while it grabs
+	// the pointer for an interactive move or resize. Do not let the decorations
+	// flip to their inactive look during the gesture.
+	if !focused && time.Now().Before(w.focusHoldUntil) {
+		w.focusHoldUntil = time.Time{}
+		return
+	}
+	w.focusHoldUntil = time.Time{}
+
+	// The decorations follow the focus: the title text and buttons dim and
+	// the shadow steps back while the window is not active.
 	if w.hasFocus != focused {
 		w.hasFocus = focused
 		w.refreshDecorations()
@@ -992,6 +1002,7 @@ func (w *window) view() *glfw.Window {
 // RequestWindowMove starts an interactive window move (client-side decorations).
 func (w *window) RequestWindowMove() {
 	if w.viewport != nil {
+		w.focusHoldUntil = time.Now().Add(time.Second)
 		w.viewport.RequestWindowMove()
 	}
 }
@@ -999,6 +1010,7 @@ func (w *window) RequestWindowMove() {
 // RequestWindowResize starts an interactive window resize from the given edges.
 func (w *window) RequestWindowResize(edges int) {
 	if w.viewport != nil {
+		w.focusHoldUntil = time.Now().Add(time.Second)
 		w.viewport.RequestWindowResize(edges)
 	}
 }

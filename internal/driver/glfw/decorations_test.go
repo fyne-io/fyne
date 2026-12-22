@@ -199,8 +199,9 @@ func TestDecoratedWindowFollowsState(t *testing.T) {
 }
 
 // TestDecoratedWindowFollowsFocus checks that the decorations react to the
-// focus of the window: the title bar takes a shade of its own and the shadow
-// keeps only half of its layers when the window is not active.
+// focus of the window: the title bar background stays the same, the title text
+// and buttons dim, and the shadow keeps only half of its layers when the
+// window is not active.
 func TestDecoratedWindowFollowsFocus(t *testing.T) {
 	app := test.NewApp()
 	defer test.NewApp()
@@ -209,26 +210,27 @@ func TestDecoratedWindowFollowsFocus(t *testing.T) {
 	w := &window{title: "Fyne-Enki", hasFocus: true}
 	d := newDecoratedWindow(w, buildFakeAppContent())
 	renderer := test.WidgetRenderer(d.shadow).(*decoratedShadowRenderer)
+	buttonRenderers := make([]*decoratedButtonRenderer, len(d.buttons))
+	for i, button := range d.buttons {
+		buttonRenderers[i] = test.WidgetRenderer(button).(*decoratedButtonRenderer)
+	}
 
 	// Lay the decorations out, as the canvas does before the window is shown.
 	d.size = fyne.NewSize(900, 620)
 	d.Refresh()
 
-	focused := titleBarColor(true)
-	inactive := titleBarColor(false)
-	if focused == inactive {
-		t.Fatal("the title bar has the same colour focused and unfocused")
+	background := theme.Color(theme.ColorNameBackground)
+	if d.titleBarBackground.FillColor != background {
+		t.Fatalf("focused: title bar %v, want the window background %v", d.titleBarBackground.FillColor, background)
 	}
-	// A focused window keeps the title bar on the window background; the chrome
-	// surface only marks an inactive window.
-	if want := theme.Color(theme.ColorNameBackground); focused != want {
-		t.Fatalf("focused: title bar colour %v, want the window background %v", focused, want)
+	if segment, ok := w.titleLabel.Segments[0].(*widget.TextSegment); !ok || segment.Style.ColorName != theme.ColorNameForeground {
+		t.Fatalf("focused: title segment %#v, want foreground colour", w.titleLabel.Segments[0])
 	}
-	if want := theme.Color(theme.ColorNameMenuBackground); inactive != want {
-		t.Fatalf("unfocused: title bar colour %v, want the menu background %v", inactive, want)
-	}
-	if d.titleBarBackground.FillColor != focused {
-		t.Fatalf("focused: title bar %v, want %v", d.titleBarBackground.FillColor, focused)
+	for i, button := range buttonRenderers {
+		res, ok := button.icon.Resource.(fyne.ThemedResource)
+		if !ok || res.ThemeColorName() != theme.ColorNameForeground {
+			t.Fatalf("focused: button %d icon %v, want foreground colour", i, button.icon.Resource)
+		}
 	}
 	if visible := countVisible(renderer.rects); visible != len(renderer.rects) {
 		t.Fatalf("focused: %d of %d shadow layers, want all of them", visible, len(renderer.rects))
@@ -237,8 +239,17 @@ func TestDecoratedWindowFollowsFocus(t *testing.T) {
 	w.hasFocus = false
 	d.Refresh()
 
-	if d.titleBarBackground.FillColor != inactive {
-		t.Fatalf("unfocused: title bar %v, want %v", d.titleBarBackground.FillColor, inactive)
+	if d.titleBarBackground.FillColor != background {
+		t.Fatalf("unfocused: title bar %v, want the window background %v", d.titleBarBackground.FillColor, background)
+	}
+	if segment, ok := w.titleLabel.Segments[0].(*widget.TextSegment); !ok || segment.Style.ColorName != theme.ColorNamePlaceHolder {
+		t.Fatalf("unfocused: title segment %#v, want placeholder colour", w.titleLabel.Segments[0])
+	}
+	for i, button := range buttonRenderers {
+		res, ok := button.icon.Resource.(fyne.ThemedResource)
+		if !ok || res.ThemeColorName() != theme.ColorNamePlaceHolder {
+			t.Fatalf("unfocused: button %d icon %v, want placeholder colour", i, button.icon.Resource)
+		}
 	}
 	if visible := countVisible(renderer.rects); visible*2 != len(renderer.rects) {
 		t.Fatalf("unfocused: %d of %d shadow layers, want half of them", visible, len(renderer.rects))

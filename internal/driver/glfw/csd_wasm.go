@@ -15,6 +15,12 @@ func (*window) refreshDecorations() {}
 
 func (*window) refreshWindowState() {}
 
+func (w *window) setDecoratedTitle(title string) {
+	if w.titleLabel != nil {
+		w.titleLabel.SetText(title)
+	}
+}
+
 func (*window) trackFloatingSize() {}
 
 func (*window) applyWindowMargin() {}
