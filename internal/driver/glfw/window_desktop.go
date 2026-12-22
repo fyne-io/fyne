@@ -876,13 +876,14 @@ func (w *window) create() {
 
 	// make the window hidden, we will set it up and then show it later
 	glfw.WindowHint(glfw.Visible, glfw.False)
-	if !w.decorate && build.IsWayland {
-		// ARGB surface: the painter clears with alpha 0 so the client-side
-		// decorations can draw their shadow and rounded corners.
+	if w.decorate && build.IsWayland {
+		// Fyne draws the client-side decorations itself on Wayland; libdecor
+		// is disabled in initGLFW and the window itself must stay undecorated
+		// for the helpers to own the xdg_toplevel.
 		glfw.WindowHint(glfw.TransparentFramebuffer, glfw.True)
 		os.Setenv("FYNE_TRANSPARENT", "1")
-	}
-	if w.decorate {
+		glfw.WindowHint(glfw.Decorated, glfw.False)
+	} else if w.decorate {
 		glfw.WindowHint(glfw.Decorated, glfw.True)
 	} else {
 		glfw.WindowHint(glfw.Decorated, glfw.False)

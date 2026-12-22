@@ -29,6 +29,54 @@ func enableWayland(t *testing.T) {
 	t.Cleanup(func() { build.IsWayland = previous })
 }
 
+func TestWindowDecorationPolicyOnX11(t *testing.T) {
+	previous := build.IsWayland
+	build.IsWayland = false
+	t.Cleanup(func() { build.IsWayland = previous })
+
+	c := newCanvas()
+	w := &window{title: "Fyne-Enki", canvas: c, decorate: true}
+	c.context = w
+	content := buildFakeAppContent()
+	w.appContent = content
+
+	if w.needsDecorations() {
+		t.Fatal("X11 windows must keep system decorations, not Fyne client-side decorations")
+	}
+	if got := w.windowContent(); got != content {
+		t.Fatal("X11 window content must not be wrapped in client-side decorations")
+	}
+}
+
+func TestWindowDecorationPolicyOnWayland(t *testing.T) {
+	enableWayland(t)
+
+	tests := []struct {
+		name     string
+		decorate bool
+		want     bool
+	}{
+		{name: "decorated window uses client-side decorations", decorate: true, want: true},
+		{name: "undecorated window stays undecorated", decorate: false, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := newCanvas()
+			w := &window{title: "Fyne-Enki", canvas: c, decorate: tt.decorate}
+			c.context = w
+			content := buildFakeAppContent()
+			w.appContent = content
+
+			if got := w.needsDecorations(); got != tt.want {
+				t.Fatalf("needsDecorations() = %t, want %t", got, tt.want)
+			}
+			if got := w.windowContent(); (got != content) != tt.want {
+				t.Fatalf("windowContent() wrapped=%t, want %t", got != content, tt.want)
+			}
+		})
+	}
+}
+
 // TestDecoratedWindowReservesMenuSpace checks that a main menu is laid out
 // inside the decorated body instead of being drawn at the raw surface edge.
 // Before this, the menu bar occupied the top of the canvas, so the decoration
@@ -43,7 +91,7 @@ func TestDecoratedWindowReservesMenuSpace(t *testing.T) {
 	for _, withMenu := range []bool{true, false} {
 		t.Run(fmt.Sprintf("menu=%t", withMenu), func(t *testing.T) {
 			c := newCanvas()
-			w := &window{title: "Fyne-Enki", canvas: c, decorate: false}
+			w := &window{title: "Fyne-Enki", canvas: c, decorate: true}
 			c.context = w
 
 			content := buildFakeAppContent()
@@ -112,7 +160,7 @@ func TestDecoratedWindowContentReachesBottom(t *testing.T) {
 	for _, withMenu := range []bool{true, false} {
 		t.Run(fmt.Sprintf("menu=%t", withMenu), func(t *testing.T) {
 			c := newCanvas()
-			w := &window{title: "Fyne-Enki", canvas: c, decorate: false}
+			w := &window{title: "Fyne-Enki", canvas: c, decorate: true}
 			c.context = w
 			if withMenu {
 				c.setMenuOverlay(container.NewVBox(widget.NewLabel("File")))
@@ -154,7 +202,7 @@ func TestWindowResizeAddsDecorationChrome(t *testing.T) {
 	for _, withMenu := range []bool{true, false} {
 		t.Run(fmt.Sprintf("menu=%t", withMenu), func(t *testing.T) {
 			c := newCanvas()
-			w := &window{title: "Fyne-Enki", canvas: c, decorate: false}
+			w := &window{title: "Fyne-Enki", canvas: c, decorate: true}
 			c.context = w
 			content := canvas.NewRectangle(color.RGBA{R: 0xFF, A: 0xFF})
 			content.SetMinSize(fyne.NewSize(100, 100))
