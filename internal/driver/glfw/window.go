@@ -32,9 +32,7 @@ func (w *window) Title() string {
 
 func (w *window) SetTitle(title string) {
 	w.title = title
-	if w.titleLabel != nil {
-		w.titleLabel.SetText(title)
-	}
+	w.setDecoratedTitle(title)
 
 	w.runOnMainWhenCreated(func() {
 		w.view().SetTitle(title)

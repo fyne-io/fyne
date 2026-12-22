@@ -39,6 +39,7 @@ type decoratedWindow struct {
 	body               fyne.CanvasObject
 	titleBar           fyne.CanvasObject
 	titleBarBackground *canvas.Rectangle
+	buttons            []*decoratedButtonWidget
 	background         *decoratedBackgroundWidget
 	shadow             *decoratedShadowWidget
 	overlay            fyne.CanvasObject
@@ -93,9 +94,10 @@ func newDecoratedWindow(w *window, content fyne.CanvasObject) *decoratedWindow {
 	d := &decoratedWindow{win: w, content: content}
 	// No separator under the title bar: the application usually puts its own
 	// toolbar there, and two stacked lines read as a gap between the bars.
-	titleBar, titleBackground := w.decoratedTitleBar()
+	titleBar, titleBackground, buttons := w.decoratedTitleBar()
 	d.titleBar = titleBar
 	d.titleBarBackground = titleBackground
+	d.buttons = buttons
 
 	body := content
 	if w.canvas != nil {
@@ -299,8 +301,19 @@ func (r *decoratedWindowRenderer) Refresh() {
 	r.Layout(r.d.size)
 
 	focused := r.d.win.hasFocus
-	r.d.titleBarBackground.FillColor = titleBarColor(focused)
+	r.d.titleBarBackground.FillColor = theme.Color(theme.ColorNameBackground)
 	r.d.shadow.setFocused(focused)
+
+	importance := titleBarTextColor(focused)
+	if r.d.win.titleLabel != nil {
+		if segment, ok := r.d.win.titleLabel.Segments[0].(*widget.TextSegment); ok && segment.Style.ColorName != importance {
+			segment.Style.ColorName = importance
+			r.d.win.titleLabel.Refresh()
+		}
+	}
+	for _, button := range r.d.buttons {
+		button.setFocused(focused)
+	}
 
 	canvas.Refresh(r.d.background)
 	canvas.Refresh(r.d.titleBarBackground)
@@ -314,37 +327,59 @@ func (*decoratedWindowRenderer) Destroy() {}
 
 // decoratedTitleBar builds the vanilla header bar: title centred in the bar,
 // window buttons on the right, and a drag area behind them. It also returns the
-// background of the bar, so its colour can follow the focus of the window.
-func (w *window) decoratedTitleBar() (fyne.CanvasObject, *canvas.Rectangle) {
-	title := widget.NewLabel(w.title)
-	title.Alignment = fyne.TextAlignCenter
-	title.TextStyle = fyne.TextStyle{Bold: true}
+// background of the bar and the buttons, so their focus state can be updated.
+func (w *window) decoratedTitleBar() (fyne.CanvasObject, *canvas.Rectangle, []*decoratedButtonWidget) {
+	title := widget.NewRichText(&widget.TextSegment{
+		Style: widget.RichTextStyle{
+			Alignment: fyne.TextAlignCenter,
+			ColorName: titleBarTextColor(w.hasFocus),
+			Inline:    true,
+			SizeName:  theme.SizeNameText,
+			TextStyle: fyne.TextStyle{Bold: true},
+		},
+		Text: w.title,
+	})
+	title.Wrapping = fyne.TextWrapOff
 	title.Truncation = fyne.TextTruncateEllipsis
 	w.titleLabel = title
 
 	closeButton := decoratedButton(theme.WindowCloseIcon(), true, w.processClosed)
 	minimizeButton := decoratedButton(theme.WindowMinimizeIcon(), false, w.RequestWindowMinimize)
 	maximizeButton := decoratedButton(theme.WindowMaximizeIcon(), false, w.RequestWindowMaximize)
+	buttons := []*decoratedButtonWidget{minimizeButton, maximizeButton, closeButton}
+	for _, button := range buttons {
+		button.setFocused(w.hasFocus)
+	}
 
-	buttons := container.NewHBox(minimizeButton, maximizeButton, closeButton)
+	buttonsBox := container.NewHBox(minimizeButton, maximizeButton, closeButton)
 	drag := decoratedDragArea(w.RequestWindowMove, w.RequestWindowMaximize)
 	// Centred vertically inside the bar, whatever the label height.
 	titleBox := container.NewVBox(layout.NewSpacer(), title, layout.NewSpacer())
 
-	background := canvas.NewRectangle(titleBarColor(w.hasFocus))
-	bar := container.NewPadded(container.New(decoratedTitleBarLayout{title: title}, drag, titleBox, buttons))
-	return container.NewStack(background, bar), background
+	background := canvas.NewRectangle(theme.Color(theme.ColorNameBackground))
+	bar := container.NewPadded(container.New(decoratedTitleBarLayout{title: title}, drag, titleBox, buttonsBox))
+	return container.NewStack(background, bar), background, buttons
 }
 
-// titleBarColor returns the colour of the title bar for the focus state. The
-// bar follows the window background while the window is focused and steps back
-// to the chrome surface of menus and popups when it is not. Fyne has no window
-// header colour, so the inactive shade comes from that surface.
-func titleBarColor(focused bool) color.Color {
+// titleBarTextColor returns the colour of the title text and window buttons.
+// The active window uses the standard foreground; an inactive one dims them
+// like the desktop decorations do, while the title bar background stays put.
+func titleBarTextColor(focused bool) fyne.ThemeColorName {
 	if focused {
-		return theme.Color(theme.ColorNameBackground)
+		return theme.ColorNameForeground
 	}
-	return theme.Color(theme.ColorNameMenuBackground)
+	return theme.ColorNamePlaceHolder
+}
+
+// setDecoratedTitle updates the title text shown in the client-side title bar.
+func (w *window) setDecoratedTitle(title string) {
+	if w.titleLabel == nil || len(w.titleLabel.Segments) == 0 {
+		return
+	}
+	if segment, ok := w.titleLabel.Segments[0].(*widget.TextSegment); ok {
+		segment.Text = title
+	}
+	w.titleLabel.Refresh()
 }
 
 // decoratedTitleBarLayout lays the drag area over the whole bar, the title
@@ -354,7 +389,7 @@ func titleBarColor(focused bool) color.Color {
 // would give the title only its MinSize, which for an ellipsis-truncated label
 // is the width of the ellipsis itself, so the bar used to show a lone "…".
 type decoratedTitleBarLayout struct {
-	title *widget.Label
+	title *widget.RichText
 }
 
 func (decoratedTitleBarLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
@@ -377,16 +412,18 @@ func (l decoratedTitleBarLayout) Layout(objects []fyne.CanvasObject, size fyne.S
 	padding := theme.Padding()
 	maxTitleWidth := max(dragWidth-2*padding, 0)
 	titleWidth := maxTitleWidth
-	if l.title != nil {
-		// Give the label just the room its text needs so the alignment can
-		// centre it on the bar rather than on the space left of the buttons.
-		// A label reserves the theme inner padding on both sides of its text,
-		// and ellipsis truncation compares against an integer width, so add
-		// that padding and keep a pixel of slack for rounding.
-		textWidth := fyne.MeasureText(l.title.Text, theme.TextSize(), l.title.TextStyle).Width
-		textWidth = float32(math.Ceil(float64(textWidth))) + 1 + 2*theme.Size(theme.SizeNameInnerPadding)
-		if textWidth < titleWidth {
-			titleWidth = textWidth
+	if l.title != nil && len(l.title.Segments) > 0 {
+		if segment, ok := l.title.Segments[0].(*widget.TextSegment); ok {
+			// Give the label just the room its text needs so the alignment can
+			// centre it on the bar rather than on the space left of the buttons.
+			// A rich text reserves the theme inner padding on both sides of its
+			// text, and ellipsis truncation compares against an integer width,
+			// so add that padding and keep a pixel of slack for rounding.
+			textWidth := fyne.MeasureText(segment.Text, theme.TextSize(), segment.Style.TextStyle).Width
+			textWidth = float32(math.Ceil(float64(textWidth))) + 1 + 2*theme.Size(theme.SizeNameInnerPadding)
+			if textWidth < titleWidth {
+				titleWidth = textWidth
+			}
 		}
 	}
 	// Keep the title clear of the buttons, but only move it off-centre as
@@ -403,16 +440,18 @@ func (l decoratedTitleBarLayout) Layout(objects []fyne.CanvasObject, size fyne.S
 type decoratedButtonWidget struct {
 	widget.BaseWidget
 
-	icon   fyne.Resource
-	action func()
-	close  bool
-	hover  bool
+	icon    fyne.Resource
+	action  func()
+	close   bool
+	hover   bool
+	focused bool
 
 	background *canvas.Rectangle
+	iconWidget *widget.Icon
 }
 
 func decoratedButton(icon fyne.Resource, isClose bool, action func()) *decoratedButtonWidget {
-	b := &decoratedButtonWidget{icon: icon, close: isClose, action: action}
+	b := &decoratedButtonWidget{icon: icon, close: isClose, action: action, focused: true}
 	b.ExtendBaseWidget(b)
 	return b
 }
@@ -420,7 +459,27 @@ func decoratedButton(icon fyne.Resource, isClose bool, action func()) *decorated
 func (b *decoratedButtonWidget) CreateRenderer() fyne.WidgetRenderer {
 	b.background = canvas.NewRectangle(color.Transparent)
 	b.background.CornerRadius = decorationButtonSize / 2
-	return &decoratedButtonRenderer{button: b, background: b.background, icon: widget.NewIcon(b.icon)}
+	b.iconWidget = widget.NewIcon(b.iconResource())
+	return &decoratedButtonRenderer{button: b, background: b.background, icon: b.iconWidget}
+}
+
+// setFocused dims the icon while the window is inactive, matching the title
+// text, without changing the title bar background.
+func (b *decoratedButtonWidget) setFocused(focused bool) {
+	if b.focused == focused {
+		return
+	}
+	b.focused = focused
+	if b.iconWidget != nil {
+		b.iconWidget.SetResource(b.iconResource())
+	}
+}
+
+func (b *decoratedButtonWidget) iconResource() fyne.Resource {
+	if b.focused {
+		return b.icon
+	}
+	return theme.NewColoredResource(b.icon, theme.ColorNamePlaceHolder)
 }
 
 func (b *decoratedButtonWidget) Tapped(*fyne.PointEvent) {
