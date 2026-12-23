@@ -74,7 +74,6 @@ func (d *gLDriver) drawSingleFrame() {
 			w.RunWithContext(func() {
 				w.platformResize(size)
 			})
-			w.canvas.SetDirty()
 			if build.IsWayland {
 				w.frame.markReady()
 			}
