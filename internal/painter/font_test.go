@@ -193,3 +193,10 @@ func BenchmarkCachedFontFace_AllStyles(b *testing.B) {
 		}
 	}
 }
+
+func TestRenderedTextSize_TabsAfterAnEmoji(t *testing.T) {
+	rest := strings.Repeat("v1.16.2\t198.51.100.7\twindows\t", 10)
+	plain, _ := painter.RenderedTextSize(rest+"A\t"+rest, 14, fyne.TextStyle{}, nil)
+	emoji, _ := painter.RenderedTextSize(rest+"✅\t"+rest, 14, fyne.TextStyle{}, nil)
+	assert.InDelta(t, plain.Width, emoji.Width, 1)
+}
