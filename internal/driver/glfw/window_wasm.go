@@ -172,6 +172,12 @@ func (w *window) resized(_ *glfw.Window, width, height int) {
 	})
 }
 
+// takePendingResize has nothing to report on web: resized applies the size
+// directly, there is no configure-event flood to coalesce.
+func (w *window) takePendingResize() (fyne.Size, bool) {
+	return fyne.Size{}, false
+}
+
 func (w *window) frameSized(_ *glfw.Window, width, height int) {
 	runOnMain(func() {
 		w.processFrameSized(width, height)

@@ -347,6 +347,12 @@ func (w *window) processResized(width, height int) {
 
 	w.RunWithContext(func() {
 		w.platformResize(canvasSize)
+		// Wayland does not deliver expose events (X11 does, through the GLFW
+		// refresh callback). Open the frame gate so the resized canvas is
+		// painted on the next loop iteration.
+		if build.IsWayland {
+			w.frame.markReady()
+		}
 	})
 }
 
