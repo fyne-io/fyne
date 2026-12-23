@@ -487,8 +487,9 @@ func (d *driver) recordTouch(pos fyne.Position, at time.Time) {
 	d.touchTime = at
 }
 
-func (d *driver) endTouch(pos fyne.Position, at time.Time) fyne.Delta {
-	d.recordTouch(pos, at)
+// endTouch returns the velocity from the last move events, ignoring the
+// release position.
+func (d *driver) endTouch(_ fyne.Position, at time.Time) fyne.Delta {
 	if at.Sub(d.touchTime) > touchMaxAge {
 		return fyne.Delta{}
 	}
