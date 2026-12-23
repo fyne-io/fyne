@@ -20,10 +20,49 @@ type funcData struct {
 	done chan struct{} // Zero allocation signalling channel
 }
 
-// channel for queuing functions on the main thread
+// mainQueue holds the functions that goroutines have asked to run on the main thread.
+type mainQueue struct {
+	funcs   *async.UnboundedChan[funcData]
+	stopped chan struct{} // closed when the main loop has ended
+}
+
+func newMainQueue() *mainQueue {
+	return &mainQueue{funcs: async.NewUnboundedChan[funcData](), stopped: make(chan struct{})}
+}
+
+// add queues f and waits for it to run if wait is set.
+// Once the main loop has ended nothing will run f, so it is ignored.
+func (q *mainQueue) add(f func(), wait bool) {
+	select {
+	case <-q.stopped:
+		return
+	default:
+	}
+
+	if !wait {
+		q.funcs.In() <- funcData{f: f}
+		return
+	}
+
+	done := common.DonePool.Get()
+	q.funcs.In() <- funcData{f: f, done: done}
+	select {
+	case <-done:
+		common.DonePool.Put(done)
+	case <-q.stopped: // f was still queued when the main loop ended, so done is not reused
+	}
+}
+
+// stop is called on the main thread once the main loop has ended. Anything still queued is dropped
+// and its callers are released. The channel is not closed, so that late callers cannot panic.
+func (q *mainQueue) stop() {
+	close(q.stopped)
+}
+
+// queue of functions to run on the main thread
 var (
-	funcQueue        = async.NewUnboundedChan[funcData]()
-	running, drained atomic.Bool
+	funcQueue = newMainQueue()
+	running   atomic.Bool
 )
 
 // Arrange that main.main runs on main thread.
@@ -39,22 +78,13 @@ func runOnMain(f func()) {
 
 // force a function f to run on the main thread and specify if we should wait for it to return
 func runOnMainWithWait(f func(), wait bool) {
-	// If we are on main before app run just execute - otherwise add it to the main queue and wait.
-	// We also need to run it as-is if the app is in the process of shutting down as the queue will be stopped.
-	if (!running.Load() && async.IsMainGoroutine()) || drained.Load() {
+	// If we are on main before app run (or after it stopped) just execute - otherwise add it to the main queue.
+	if !running.Load() && async.IsMainGoroutine() {
 		f()
 		return
 	}
 
-	if wait {
-		done := common.DonePool.Get()
-		defer common.DonePool.Put(done)
-
-		funcQueue.In() <- funcData{f: f, done: done}
-		<-done
-	} else {
-		funcQueue.In() <- funcData{f: f}
-	}
+	funcQueue.add(f, wait)
 }
 
 func decideRepaint(visible, ready bool, checkDirtyAndClear func() bool) bool {
@@ -141,22 +171,14 @@ func (d *gLDriver) runGL() (quitEarly bool) {
 			eventTick.Stop()
 			d.Terminate()
 
-			// as we are shutting down make sure we drain the pending funcQueue and close it out.
-			for len(funcQueue.Out()) > 0 {
-				f := <-funcQueue.Out()
-				if f.done != nil {
-					f.done <- struct{}{}
-				}
-			}
-			drained.Store(true)
-			funcQueue.Close()
+			funcQueue.stop()
 
 			l, _ := fyne.CurrentApp().Lifecycle().(*app.Lifecycle)
 			if f := l.OnStopped(); f != nil {
-				l.QueueEvent(f)
+				f()
 			}
 			return false
-		case f := <-funcQueue.Out():
+		case f := <-funcQueue.funcs.Out():
 			f.f()
 			if f.done != nil {
 				f.done <- struct{}{}
