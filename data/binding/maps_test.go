@@ -226,6 +226,30 @@ func TestExternalUntypedMap_Reload(t *testing.T) {
 	assert.False(t, calledChild)
 }
 
+func TestExternalUntypedMap_ReloadAfterSetValue(t *testing.T) {
+	m := map[string]any{"foo": "bar"}
+	b := BindUntypedMap(&m)
+
+	child, err := b.GetItem("foo")
+	assert.Nil(t, err)
+	called := false
+	child.AddListener(NewDataListener(func() {
+		called = true
+	}))
+
+	err = b.SetValue("foo", "boo")
+	assert.Nil(t, err)
+	assert.Equal(t, "boo", m["foo"])
+
+	called = false
+	m["foo"] = "bar"
+	b.Reload()
+	v, err := b.GetValue("foo")
+	assert.Nil(t, err)
+	assert.Equal(t, "bar", v)
+	assert.True(t, called)
+}
+
 func TestUntypedMap_Delete(t *testing.T) {
 	m := map[string]any{
 		"foo": "bar",
