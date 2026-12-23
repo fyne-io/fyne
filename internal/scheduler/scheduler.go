@@ -103,6 +103,21 @@ func (s *Scheduler) Schedule(n *fyne.Notification, when time.Time) (string, erro
 		return "", err
 	}
 
+	return id, s.ScheduleWithID(id, n, when)
+}
+
+// ScheduleWithID queues a notification for delivery at the given time using an ID that
+// the caller has already assigned. This allows a platform to hand over a notification
+// to the in-process scheduler after its native scheduling has failed.
+// An error is returned if when is in the past or persistence fails.
+func (s *Scheduler) ScheduleWithID(id string, n *fyne.Notification, when time.Time) error {
+	if n == nil {
+		return errors.New("nil notification")
+	}
+	if !when.After(time.Now()) {
+		return errors.New("scheduled delivery time must be in the future")
+	}
+
 	entry := &Entry{
 		ID:           id,
 		Title:        n.Title,
@@ -123,11 +138,11 @@ func (s *Scheduler) Schedule(n *fyne.Notification, when time.Time) (string, erro
 			delete(s.timers, id)
 		}
 		s.mu.Unlock()
-		return "", err
+		return err
 	}
 	s.mu.Unlock()
 
-	return id, nil
+	return nil
 }
 
 // Cancel removes a scheduled notification by ID. It is safe to call with an

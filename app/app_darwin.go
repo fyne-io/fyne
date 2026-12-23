@@ -80,7 +80,9 @@ func (a *fyneApp) CancelScheduledNotification(id string) error {
 	idStr := C.CString(id)
 	defer C.free(unsafe.Pointer(idStr))
 	C.cancelScheduledNotification(idStr)
-	return nil
+
+	// it may have been handed to the in-process scheduler if we were not allowed to notify natively
+	return a.cancelViaScheduler(id)
 }
 
 func newDarwinNotificationID() (string, error) {
@@ -101,6 +103,25 @@ func fallbackSend(cTitle, cContent *C.char, silent C.bool) {
 	title := C.GoString(cTitle)
 	content := C.GoString(cContent)
 	fallbackNotification(title, content, bool(silent))
+}
+
+// fallbackSchedule is called if a native scheduled notification was refused, which happens
+// when the app is bundled but not signed. The in-process scheduler takes over, keeping the same ID.
+//
+//export fallbackSchedule
+func fallbackSchedule(cID, cTitle, cContent *C.char, silent C.bool, when C.double) {
+	n := &fyne.Notification{Title: C.GoString(cTitle), Content: C.GoString(cContent), Silent: bool(silent)}
+	deliver := time.UnixMicro(int64(float64(when) * 1e6))
+
+	a, ok := fyne.CurrentApp().(*fyneApp)
+	if !ok || !deliver.After(time.Now()) {
+		fallbackNotification(n.Title, n.Content, n.Silent)
+		return
+	}
+
+	if err := a.scheduler.ScheduleWithID(C.GoString(cID), n, deliver); err != nil {
+		fyne.LogError("Failed to schedule fallback notification", err)
+	}
 }
 
 func fallbackNotification(title, content string, silent bool) {

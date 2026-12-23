@@ -47,6 +47,30 @@ func TestScheduler_Schedule_RejectsPastTime(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestScheduler_ScheduleWithID(t *testing.T) {
+	var fired atomic.Int32
+	done := make(chan struct{}, 1)
+	s := New(newMemCache(), func(*fyne.Notification) {
+		fired.Add(1)
+		done <- struct{}{}
+	})
+	s.Start()
+
+	n := fyne.NewNotification("a", "b")
+	require.NoError(t, s.ScheduleWithID("cancelled", n, time.Now().Add(50*time.Millisecond)))
+	require.NoError(t, s.ScheduleWithID("kept", n, time.Now().Add(50*time.Millisecond)))
+	require.NoError(t, s.Cancel("cancelled"))
+	assert.Error(t, s.ScheduleWithID("past", n, time.Now().Add(-time.Second)))
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for scheduled fire")
+	}
+	time.Sleep(100 * time.Millisecond)
+	assert.Equal(t, int32(1), fired.Load())
+}
+
 func TestScheduler_Cancel_StopsDelivery(t *testing.T) {
 	cache := newMemCache()
 	var fired atomic.Int32

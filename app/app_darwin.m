@@ -8,6 +8,7 @@
 static int notifyNum = 0;
 
 extern void fallbackSend(char *cTitle, char *cBody, bool silent);
+extern void fallbackSchedule(char *cID, char *cTitle, char *cBody, bool silent, double when);
 
 bool isBundled() {
     return [[NSBundle mainBundle] bundleIdentifier] != nil;
@@ -80,12 +81,18 @@ bool scheduleNotification(char *cID, char *cTitle, char *cBody, bool silent, dou
     UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier
         content:content trigger:trigger];
 
+    // the absolute delivery time, in case we have to hand over to the in-process scheduler
+    double when = [[NSDate dateWithTimeIntervalSinceNow:seconds] timeIntervalSince1970];
+
     UNAuthorizationOptions options = UNAuthorizationOptionAlert | UNAuthorizationOptionSound;
     [center requestAuthorizationWithOptions:options
         completionHandler:^(BOOL granted, NSError *_Nullable error) {
             if (!granted) {
                 if (error != NULL) {
                     NSLog(@"Error asking for permission to schedule notifications %@", error);
+                    // this happens if our app was not signed, so do it the old way
+                    fallbackSchedule((char *)[identifier UTF8String], (char *)[title UTF8String],
+                        (char *)[body UTF8String], silent, when);
                 } else {
                     NSLog(@"Unable to get permission to schedule notifications");
                 }
