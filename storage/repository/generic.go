@@ -10,17 +10,12 @@ import (
 )
 
 func getUserHost(authority string) (*url.Userinfo, string) {
-	info := strings.SplitN(authority, "@", 2)
-	if len(info) != 2 {
+	parsed, err := url.Parse("//" + authority)
+	if err != nil {
 		return nil, authority
 	}
 
-	u := strings.SplitN(info[0], ":", 2)
-	if len(u) == 2 {
-		return url.UserPassword(u[0], u[1]), info[1]
-	}
-
-	return url.User(u[0]), info[1]
+	return parsed.User, parsed.Host
 }
 
 // GenericParent can be used as a common-case implementation of

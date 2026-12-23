@@ -1132,3 +1132,158 @@ func TestTable_ScrollTo_Headers(t *testing.T) {
 		})
 	}
 }
+
+func TestTable_ScrollOverStickyAndHeaderAreas(t *testing.T) {
+	test.NewTempApp(t)
+
+	for _, hideSeparators := range []bool{false, true} {
+		mode := "with separators"
+		if hideSeparators {
+			mode = "without separators"
+		}
+
+		t.Run("sticky areas "+mode, func(t *testing.T) {
+			cases := []struct {
+				name  string
+				pos   func(tbl *Table) fyne.Position
+				dx    float32
+				dy    float32
+				wantX bool
+				wantY bool
+			}{
+				{
+					name: "sticky column vertical scroll",
+					pos: func(tbl *Table) fyne.Position {
+						return fyne.NewPos(tbl.left.Size().Width/2, tbl.left.Position().Y+tbl.left.Size().Height/2)
+					},
+					dy:    -40,
+					wantY: true,
+				},
+				{
+					name: "sticky column horizontal scroll",
+					pos: func(tbl *Table) fyne.Position {
+						return fyne.NewPos(tbl.left.Size().Width/2, tbl.left.Position().Y+tbl.left.Size().Height/2)
+					},
+					dx:    -40,
+					wantX: true,
+				},
+				{
+					name: "sticky row vertical scroll",
+					pos: func(tbl *Table) fyne.Position {
+						return fyne.NewPos(tbl.top.Position().X+tbl.top.Size().Width/2, tbl.top.Size().Height/2)
+					},
+					dy:    -40,
+					wantY: true,
+				},
+				{
+					name: "sticky row horizontal scroll",
+					pos: func(tbl *Table) fyne.Position {
+						return fyne.NewPos(tbl.top.Position().X+tbl.top.Size().Width/2, tbl.top.Size().Height/2)
+					},
+					dx:    -40,
+					wantX: true,
+				},
+				{
+					name: "sticky corner scroll",
+					pos: func(tbl *Table) fyne.Position {
+						return fyne.NewPos(tbl.corner.Size().Width/2, tbl.corner.Size().Height/2)
+					},
+					dx:    -30,
+					dy:    -40,
+					wantX: true,
+					wantY: true,
+				},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					c := test.NewCanvas()
+					c.SetPadded(false)
+
+					table := NewTable(
+						func() (int, int) { return 30, 10 },
+						func() fyne.CanvasObject { return NewLabel("R00 C00") },
+						func(id TableCellID, o fyne.CanvasObject) {
+							o.(*Label).SetText(fmt.Sprintf("R%d C%d", id.Row, id.Col))
+						},
+					)
+					table.StickyRowCount = 1
+					table.StickyColumnCount = 1
+					table.HideSeparators = hideSeparators
+
+					c.SetContent(table)
+					c.Resize(fyne.NewSize(260, 200))
+
+					test.Scroll(c, tc.pos(table), tc.dx, tc.dy)
+
+					if tc.wantX {
+						assert.Greater(t, table.content.Offset.X, float32(0))
+					} else {
+						assert.Equal(t, float32(0), table.content.Offset.X)
+					}
+					if tc.wantY {
+						assert.Greater(t, table.content.Offset.Y, float32(0))
+					} else {
+						assert.Equal(t, float32(0), table.content.Offset.Y)
+					}
+					assert.Equal(t, table.content.Offset, table.offset)
+				})
+			}
+		})
+
+		t.Run("header areas "+mode, func(t *testing.T) {
+			c := test.NewCanvas()
+			c.SetPadded(false)
+
+			table := NewTableWithHeaders(
+				func() (int, int) { return 30, 10 },
+				func() fyne.CanvasObject { return NewLabel("R00 C00") },
+				func(id TableCellID, o fyne.CanvasObject) {
+					o.(*Label).SetText(fmt.Sprintf("R%d C%d", id.Row, id.Col))
+				},
+			)
+			table.HideSeparators = hideSeparators
+
+			c.SetContent(table)
+			c.Resize(fyne.NewSize(260, 200))
+
+			// Scroll over header column
+			test.Scroll(c, fyne.NewPos(table.left.Size().Width/2, table.left.Position().Y+table.left.Size().Height/2), 0, -40)
+			assert.Greater(t, table.content.Offset.Y, float32(0))
+			assert.Equal(t, table.content.Offset, table.offset)
+
+			// Scroll over header row
+			test.Scroll(c, fyne.NewPos(table.top.Position().X+table.top.Size().Width/2, table.top.Size().Height/2), -40, 0)
+			assert.Greater(t, table.content.Offset.X, float32(0))
+			assert.Equal(t, table.content.Offset, table.offset)
+		})
+	}
+
+	t.Run("sticky column cells update after scroll", func(t *testing.T) {
+		c := test.NewCanvas()
+		c.SetPadded(false)
+
+		table := NewTable(
+			func() (int, int) { return 30, 10 },
+			func() fyne.CanvasObject { return NewLabel("R00 C00") },
+			func(id TableCellID, o fyne.CanvasObject) {
+				o.(*Label).SetText(fmt.Sprintf("R%d C%d", id.Row, id.Col))
+			},
+		)
+		table.StickyColumnCount = 1
+
+		c.SetContent(table)
+		c.Resize(fyne.NewSize(260, 200))
+
+		leftObjs := table.left.Content.(*fyne.Container).Objects
+		assert.True(t, areaContainsLabel(leftObjs, "R0 C0"))
+		assert.False(t, areaContainsLabel(leftObjs, "R8 C0"))
+
+		pos := fyne.NewPos(table.left.Size().Width/2, table.left.Position().Y+table.left.Size().Height/2)
+		test.Scroll(c, pos, 0, -240)
+
+		leftObjs = table.left.Content.(*fyne.Container).Objects
+		assert.False(t, areaContainsLabel(leftObjs, "R0 C0"))
+		assert.True(t, areaContainsLabel(leftObjs, "R8 C0"))
+	})
+}

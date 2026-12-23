@@ -3,6 +3,7 @@ package binding
 import (
 	"strconv"
 	"strings"
+	"unicode"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/storage"
@@ -63,25 +64,27 @@ func stripFormatPrecision(in string) string {
 	end := -1
 	runes := []rune(in)
 	for i, r := range runes {
-		switch r {
-		case '%':
+		switch {
+		case r == '%':
 			if i > 0 && start == i-1 { // ignore %%
 				start = -1
 			} else {
 				start = i
 			}
-		case 'f':
+		case r == 'f':
 			if start == -1 { // not part of format
 				continue
 			}
 			end = i
+		case start != -1 && unicode.IsLetter(r):
+			start = -1
 		}
 
 		if end > -1 {
 			break
 		}
 	}
-	if end == start+1 { // no width/precision
+	if end == -1 || end == start+1 { // no float verb, or no width/precision
 		return in
 	}
 

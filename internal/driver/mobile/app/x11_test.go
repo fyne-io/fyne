@@ -122,7 +122,7 @@ func TestX11MouseButtons(t *testing.T) {
 	}{
 		{name: "left", button: x11ButtonLeft, want: []touch.Type{touch.TypeBegin, touch.TypeEnd}},
 		{name: "right", button: x11ButtonRight, want: []touch.Type{touch.TypeBegin, touch.TypeEnd}},
-		// the middle button and wheel tilt (6 & 7) generate no events. Scrill is in TextS11ScrollWheel.
+		// the middle button and wheel tilt (6 & 7) generate no events. Scroll is in TextS11ScrollWheel.
 		{name: "middle", button: x11ButtonMiddle},
 		{name: "wheel tilt left", button: 6},
 		{name: "wheel tilt right", button: 7},

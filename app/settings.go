@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2/internal/app"
 	"fyne.io/fyne/v2/internal/async"
 	"fyne.io/fyne/v2/internal/build"
+	internaltheme "fyne.io/fyne/v2/internal/theme"
 	"fyne.io/fyne/v2/theme"
 )
 
@@ -123,6 +124,7 @@ func (s *settings) apply() {
 }
 
 func (s *settings) fileChanged() {
+	internaltheme.ReloadSystem() // the theme file sits beside the settings, so the same watch reports it
 	s.load()
 	s.apply()
 }

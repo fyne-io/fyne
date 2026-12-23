@@ -9,7 +9,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/internal/driver"
 	internal_widget "fyne.io/fyne/v2/internal/widget"
-	_ "fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/stretchr/testify/assert"
@@ -549,4 +549,69 @@ func (s *scrollable) Size() fyne.Size {
 
 func (*scrollable) Visible() bool {
 	return true
+}
+
+func newScrollTestContent(w, h float32) fyne.CanvasObject {
+	rect := canvas.NewRectangle(color.Transparent)
+	rect.SetMinSize(fyne.NewSize(w, h))
+	return rect
+}
+
+func TestSendScroll_SkipsOtherDirection(t *testing.T) {
+	child := container.NewHScroll(newScrollTestContent(500, 50))
+	parent := container.NewVScroll(container.NewVBox(child, newScrollTestContent(100, 500)))
+	w := test.NewTempWindow(t, parent)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(100, 100))
+	pos := fyne.NewPos(20, 20)
+
+	test.Scroll(w.Canvas(), pos, 0, -10)
+	assert.Equal(t, fyne.NewPos(0, 10), parent.Offset)
+	assert.Equal(t, fyne.NewPos(0, 0), child.Offset)
+
+	test.Scroll(w.Canvas(), pos, -10, 0)
+	assert.Equal(t, fyne.NewPos(0, 10), parent.Offset)
+	assert.Equal(t, fyne.NewPos(10, 0), child.Offset)
+
+	// both at once, each axis has its own taker
+	test.Scroll(w.Canvas(), pos, -5, -5)
+	assert.Equal(t, fyne.NewPos(0, 15), parent.Offset)
+	assert.Equal(t, fyne.NewPos(15, 0), child.Offset)
+}
+
+func TestSendScroll_LimitMovesToParent(t *testing.T) {
+	child := container.NewVScroll(newScrollTestContent(100, 200))
+	child.SetMinSize(fyne.NewSize(100, 80))
+	parent := container.NewVScroll(container.NewVBox(child, newScrollTestContent(100, 500)))
+	w := test.NewTempWindow(t, parent)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(100, 100))
+	pos := fyne.NewPos(20, 20)
+
+	test.Scroll(w.Canvas(), pos, 0, -100)
+	assert.Equal(t, float32(100), child.Offset.Y)
+	assert.Equal(t, float32(0), parent.Offset.Y)
+
+	test.Scroll(w.Canvas(), pos, 0, -100) // child stops at 120
+	assert.Equal(t, float32(120), child.Offset.Y)
+	assert.Equal(t, float32(0), parent.Offset.Y)
+
+	test.Scroll(w.Canvas(), pos, 0, -10) // child is at its limit
+	assert.Equal(t, float32(120), child.Offset.Y)
+	assert.Equal(t, float32(10), parent.Offset.Y)
+
+	test.Scroll(w.Canvas(), pos, 0, 10) // but it can still go back
+	assert.Equal(t, float32(110), child.Offset.Y)
+	assert.Equal(t, float32(10), parent.Offset.Y)
+}
+
+func TestSendScroll_FallsBackToInnermost(t *testing.T) {
+	scroll := container.NewHScroll(newScrollTestContent(500, 50))
+	w := test.NewTempWindow(t, scroll)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(100, 100))
+
+	// nothing scrolls vertically so the scroller still gets it, and scrolls sideways as it always has
+	test.Scroll(w.Canvas(), fyne.NewPos(20, 20), 0, -10)
+	assert.Equal(t, fyne.NewPos(10, 0), scroll.Offset)
 }

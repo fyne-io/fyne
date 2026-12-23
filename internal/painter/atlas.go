@@ -88,6 +88,8 @@ type GlyphAtlas struct {
 	// that the slots it already has went stale.
 	resets int
 
+	fontGeneration uint64
+
 	// whiteX and whiteY locate a solid 3x3 block, which lets a plain filled
 	// rectangle ride the glyph batch as a quad with a constant texture
 	// coordinate: coverage samples 1 and the quad colour is the fill. whiteOK
@@ -108,6 +110,16 @@ type GlyphAtlas struct {
 // texture path instead: a character the shaper found no glyph for, or a glyph
 // a coverage atlas cannot hold, such as a colour emoji.
 func (a *GlyphAtlas) TextQuads(dst []GlyphQuad, text *canvas.Text, pos fyne.Position, pixScale, minX, maxX float32, tex AtlasTexture) ([]GlyphQuad, bool) {
+	if gen := fontCacheGeneration.Load(); gen != a.fontGeneration {
+		a.fontGeneration = gen
+		clear(a.shaped)
+		if len(a.entries) > 0 {
+			tex.FlushGlyphs()
+			a.packer.reset()
+			clear(a.entries)
+			a.whiteOK = false
+		}
+	}
 	glyphs, ok := a.shape(text, pixScale)
 	if !ok {
 		return dst, false
@@ -303,8 +315,7 @@ func (a *GlyphAtlas) place(w, h int, tex AtlasTexture) (x, y int, ok bool) {
 
 // shapedKey identifies one shaped string: the text and everything else the
 // shaper reads. The face is the cached *FontCacheItem pointer, whose identity
-// is stable until the font caches are cleared - a theme or font change hands
-// out new pointers, orphaning (not corrupting) old entries.
+// is stable until the font caches are cleared, which empties the atlas.
 type shapedKey struct {
 	text  string
 	face  *FontCacheItem

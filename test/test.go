@@ -122,17 +122,11 @@ func RenderToMarkup(c fyne.Canvas) string {
 // Scroll scrolls at an absolute position on the canvas.
 // deltaX/Y is the scrolling distance: <0 for scrolling up/left, >0 for scrolling down/right.
 func Scroll(c fyne.Canvas, pos fyne.Position, deltaX, deltaY float32) {
-	matches := func(object fyne.CanvasObject) bool {
-		_, ok := object.(fyne.Scrollable)
-		return ok
-	}
-	o, _, _ := intdriver.FindObjectAtPositionMatching(pos, matches, c.Overlays().Top(), c.Content())
-	if o == nil {
-		return
-	}
-
-	e := &fyne.ScrollEvent{Scrolled: fyne.Delta{DX: deltaX, DY: deltaY}}
-	o.(fyne.Scrollable).Scrolled(e)
+	delta := fyne.Delta{DX: deltaX, DY: deltaY}
+	intdriver.SendScroll(pos, delta, func(matches func(fyne.CanvasObject) bool) (fyne.CanvasObject, fyne.Position) {
+		o, p, _ := intdriver.FindObjectAtPositionMatching(pos, matches, c.Overlays().Top(), c.Content())
+		return o, p
+	})
 }
 
 // Tap simulates a left mouse click on the specified object.

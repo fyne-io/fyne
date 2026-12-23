@@ -129,15 +129,14 @@ func setScreen(scale int) {
 	screenScale = scale
 }
 
+// updateConfig is told the size of the app's view in pixels, as it is on
+// screen: which way up the device is held follows from its shape.
+//
 //export updateConfig
-func updateConfig(width, height, orientation int32) {
-	o := size.OrientationUnknown
-	switch orientation {
-	case C.UIDeviceOrientationPortrait, C.UIDeviceOrientationPortraitUpsideDown:
-		o = size.OrientationPortrait
-	case C.UIDeviceOrientationLandscapeLeft, C.UIDeviceOrientationLandscapeRight:
+func updateConfig(width, height int32) {
+	o := size.OrientationPortrait
+	if width > height {
 		o = size.OrientationLandscape
-		width, height = height, width
 	}
 	insets := C.getDevicePadding()
 

@@ -7,8 +7,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/internal/cache"
+	"fyne.io/fyne/v2/internal/painter"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -25,6 +27,16 @@ func TestThemeOverride_AddChild(t *testing.T) {
 	group.Add(child)
 	override.Refresh()
 	assert.Equal(t, cache.WidgetTheme(b), cache.WidgetTheme(child))
+}
+
+func TestThemeOverride_DestroyReleasesFaces(t *testing.T) {
+	text := canvas.NewText("Test", nil)
+	o := NewThemeOverride(text, test.Theme())
+	cache.Renderer(o)
+	face := painter.CachedFontFace(fyne.TextStyle{}, nil, text)
+
+	cache.DestroyRenderer(o)
+	assert.NotSame(t, face, painter.CachedFontFace(fyne.TextStyle{}, nil, text))
 }
 
 func TestThemeOverride_Icons(t *testing.T) {

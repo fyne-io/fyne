@@ -95,6 +95,25 @@ func TestGlyphAtlas_TextQuadsSurvivesReset(t *testing.T) {
 	assert.Greater(t, tex.flushes, 1, "the glyphs should have overflowed the grown atlas too")
 }
 
+// TestGlyphAtlas_TextQuadsAfterClearFontCache checks that clearing the font
+// cache empties the atlas, whose glyphs belong to the faces it dropped.
+func TestGlyphAtlas_TextQuadsAfterClearFontCache(t *testing.T) {
+	text := canvas.NewText("Hello 12", color.White)
+	var a painter.GlyphAtlas
+	tex := &fakeAtlasTexture{}
+	_, ok := a.TextQuads(nil, text, fyne.Position{}, 1, -wide, wide, tex)
+	require.True(t, ok)
+	flushes := tex.flushes
+
+	painter.ClearFontCache()
+	quads, ok := a.TextQuads(nil, text, fyne.Position{}, 1, -wide, wide, tex)
+	require.True(t, ok)
+	assert.Equal(t, flushes+1, tex.flushes, "the atlas is emptied once")
+	for _, q := range quads {
+		assert.True(t, slices.Contains(tex.live, slot(&a, q)), "a quad samples %v, which is not live", slot(&a, q))
+	}
+}
+
 // TestGlyphAtlas_GrowsBeforeThrashing draws a page's worth of styles at 4x, a
 // working set that overflows AtlasSize. Once grown, drawing it again has to
 // find every glyph resident: an atlas that resets every frame re-rasterises
