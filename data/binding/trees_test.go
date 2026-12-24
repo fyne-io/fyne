@@ -91,6 +91,26 @@ func TestBindStringTree(t *testing.T) {
 	assert.NotNil(t, err)
 }
 
+func TestExternalFloatTree_ReloadAfterSetValue(t *testing.T) {
+	i := map[string][]string{"": {"1"}}
+	m := map[string]float64{"1": 5.0}
+	f := BindFloatTree(&i, &m)
+
+	child, err := f.GetItem("1")
+	assert.Nil(t, err)
+	var seen float64
+	child.AddListener(NewDataListener(func() {
+		seen, _ = child.(Float).Get()
+	}))
+
+	assert.Nil(t, f.SetValue("1", 2.0))
+	assert.Equal(t, 2.0, seen)
+
+	m["1"] = 5.0
+	assert.Nil(t, f.Reload())
+	assert.Equal(t, 5.0, seen)
+}
+
 func TestExternalFloatTree_Reload(t *testing.T) {
 	i := map[string][]string{"": {"1", "2"}, "1": {"3"}}
 	m := map[string]float64{"1": 1.0, "2": 5.0, "3": 2.3}
