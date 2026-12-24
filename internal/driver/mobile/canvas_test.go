@@ -400,6 +400,41 @@ func Test_canvas_Tapped(t *testing.T) {
 	}
 }
 
+func Test_canvas_Tapped_AbsolutePositionAccountsForInset(t *testing.T) {
+	var pointEvent *fyne.PointEvent
+	wrapper := &tappableLabel{}
+	wrapper.ExtendBaseWidget(wrapper)
+	c := newCanvas(fyne.CurrentDevice()).(*canvas)
+	c.setPadded(false)
+	c.SetContent(wrapper)
+	c.Resize(fyne.NewSize(100, 140))
+	c.device.safeLeft, c.device.safeTop = 10, 20
+	defer func() { c.device.safeLeft, c.device.safeTop = 0, 0 }()
+	c.sizeContent(c.size)
+
+	inset, _ := c.InteractiveArea()
+	tapPos := inset.Add(fyne.NewPos(3, 4)) // canvas-absolute tap position
+	c.tapDown(tapPos, 0)
+	c.tapUp(tapPos, 0, func(wid fyne.Tappable, ev *fyne.PointEvent) {
+		pointEvent = ev
+		wid.Tapped(ev)
+	}, func(wid fyne.SecondaryTappable, ev *fyne.PointEvent) {
+		wid.TappedSecondary(ev)
+	}, func(wid fyne.DoubleTappable, ev *fyne.PointEvent) {
+		wid.DoubleTapped(ev)
+	}, func(fyne.Draggable, *fyne.DragEvent) {
+	})
+
+	if assert.NotNil(t, pointEvent) {
+		assert.InDelta(t, float32(3), pointEvent.Position.X, 0.001)
+		assert.InDelta(t, float32(4), pointEvent.Position.Y, 0.001)
+		// AbsolutePosition is in interactive-area (overlay) space, not canvas-absolute space.
+		// This keeps it consistent with Driver.AbsolutePositionForObject on mobile.
+		assert.Equal(t, tapPos.Subtract(inset), pointEvent.AbsolutePosition)
+		assert.Equal(t, fyne.CurrentApp().Driver().AbsolutePositionForObject(wrapper).Add(pointEvent.Position), pointEvent.AbsolutePosition)
+	}
+}
+
 func Test_canvas_TappedAndDoubleTapped(t *testing.T) {
 	tapped := 0
 	but := newDoubleTappableButton()
