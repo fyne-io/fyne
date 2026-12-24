@@ -109,6 +109,12 @@ func (c *mobileContext) BlendFunc(srcFactor, destFactor uint32) {
 	c.glContext.BlendFunc(gl.Enum(srcFactor), gl.Enum(destFactor))
 }
 
+// BlendFuncSeparate falls back to BlendFunc: this driver has no separate alpha
+// blending, and its surface is opaque so the alpha channel is not used.
+func (c *mobileContext) BlendFuncSeparate(srcRGB, dstRGB, _, _ uint32) {
+	c.glContext.BlendFunc(gl.Enum(srcRGB), gl.Enum(dstRGB))
+}
+
 func (c *mobileContext) BufferData(target uint32, points []float32, usage uint32) {
 	data := toLEByteOrder(points...)
 	c.glContext.BufferData(gl.Enum(target), data, gl.Enum(usage))

@@ -17,6 +17,10 @@ const (
 )
 
 func (*gLDriver) initGLFW() {
+	// Fyne draws the client-side decorations itself on Wayland instead of
+	// libdecor: libdecor owns the xdg_toplevel and would draw a second title
+	// bar over the Fyne one.
+	glfw.InitHint(glfw.WaylandLibdecor, glfw.WaylandDisableLibdecor)
 	switch forcePlatform() {
 	case platformX11:
 		glfw.InitHint(glfw.PlatformHint, int(glfw.PlatformX11))

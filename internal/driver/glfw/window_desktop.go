@@ -26,6 +26,7 @@ import (
 	"fyne.io/fyne/v2/internal/scale"
 	"fyne.io/fyne/v2/internal/svg"
 	"fyne.io/fyne/v2/storage"
+	"fyne.io/fyne/v2/widget"
 
 	"github.com/go-gl/glfw/v3.4/glfw"
 )
@@ -71,12 +72,26 @@ func initCursors() {
 var _ fyne.Window = (*window)(nil)
 
 type window struct {
-	viewport  *glfw.Window
-	frame     presentGate
-	created   bool
-	decorate  bool
-	closing   bool
-	fixedSize bool
+	viewport *glfw.Window
+	frame    presentGate
+
+	csdMargin      int
+	appContent     fyne.CanvasObject
+	decorations    *decoratedWindow
+	titleLabel     *widget.RichText
+	onStateChanged func()
+	maximized      bool
+	hasFocus       bool
+	focusHoldUntil time.Time
+	tiledEdges     int
+	tiledWidth     int
+	tiledHeight    int
+	floatingWidth  int
+	floatingHeight int
+	created        bool
+	decorate       bool
+	closing        bool
+	fixedSize      bool
 
 	cursor       desktop.Cursor
 	customCursor *glfw.Cursor
@@ -404,6 +419,30 @@ func (w *window) movedWithState(iconified, x, y int) {
 		return
 	}
 	w.processMoved(x, y)
+}
+
+// trackFloatingSize remembers the last size the window had while it was free
+// to resize, so it can be restored when the compositor un-tiles it. GLFW
+// updates the tiled state before it emits the size callback, so a configure
+// that tiles the window is not mistaken for a floating size.
+func (w *window) trackFloatingSize() {
+	if w.maximized || w.fullScreen {
+		return
+	}
+	if w.viewport != nil && w.viewport.TiledEdges() != 0 {
+		return
+	}
+	if w.width > 0 && w.height > 0 {
+		w.floatingWidth, w.floatingHeight = w.width, w.height
+	}
+}
+
+func (w *window) maximizedChanged(_ *glfw.Window, maximized bool) {
+	w.maximized = maximized
+	w.refreshDecorations()
+	if w.onStateChanged != nil {
+		w.onStateChanged()
+	}
 }
 
 func (w *window) resized(_ *glfw.Window, width, height int) {
@@ -783,6 +822,22 @@ func (w *window) charInput(_ *glfw.Window, char rune) {
 
 func (w *window) focused(_ *glfw.Window, focused bool) {
 	w.processFocused(focused)
+
+	// A Wayland compositor may report a transient focus loss while it grabs
+	// the pointer for an interactive move or resize. Do not let the decorations
+	// flip to their inactive look during the gesture.
+	if !focused && time.Now().Before(w.focusHoldUntil) {
+		w.focusHoldUntil = time.Time{}
+		return
+	}
+	w.focusHoldUntil = time.Time{}
+
+	// The decorations follow the focus: the title text and buttons dim and
+	// the shadow steps back while the window is not active.
+	if w.hasFocus != focused {
+		w.hasFocus = focused
+		w.refreshDecorations()
+	}
 }
 
 func (*window) DetachCurrentContext() {
@@ -821,7 +876,14 @@ func (w *window) create() {
 
 	// make the window hidden, we will set it up and then show it later
 	glfw.WindowHint(glfw.Visible, glfw.False)
-	if w.decorate {
+	if w.decorate && build.IsWayland {
+		// Fyne draws the client-side decorations itself on Wayland; libdecor
+		// is disabled in initGLFW and the window itself must stay undecorated
+		// for the helpers to own the xdg_toplevel.
+		glfw.WindowHint(glfw.TransparentFramebuffer, glfw.True)
+		os.Setenv("FYNE_TRANSPARENT", "1")
+		glfw.WindowHint(glfw.Decorated, glfw.False)
+	} else if w.decorate {
 		glfw.WindowHint(glfw.Decorated, glfw.True)
 	} else {
 		glfw.WindowHint(glfw.Decorated, glfw.False)
@@ -895,6 +957,7 @@ func (w *window) create() {
 	win.SetCloseCallback(w.closed)
 	win.SetPosCallback(w.moved)
 	win.SetSizeCallback(w.resized)
+	win.SetMaximizeCallback(w.maximizedChanged)
 	win.SetFramebufferSizeCallback(w.frameSized)
 	win.SetRefreshCallback(w.refresh)
 	win.SetContentScaleCallback(w.scaled)
@@ -904,6 +967,9 @@ func (w *window) create() {
 	win.SetKeyCallback(w.keyPressed)
 	win.SetCharCallback(w.charInput)
 	win.SetFocusCallback(w.focused)
+	// A window may be created without the focus, so read the real state instead
+	// of assuming it: the decorations are built with it.
+	w.hasFocus = win.GetAttrib(glfw.Focused) == 1
 
 	w.canvas.detectedScale = w.detectScale()
 	w.canvas.scale = w.calculatedScale()
@@ -932,4 +998,149 @@ func (w *window) view() *glfw.Window {
 		return nil
 	}
 	return w.viewport
+}
+
+// RequestWindowMove starts an interactive window move (client-side decorations).
+func (w *window) RequestWindowMove() {
+	if w.viewport != nil {
+		w.focusHoldUntil = time.Now().Add(time.Second)
+		w.viewport.RequestWindowMove()
+	}
+}
+
+// RequestWindowResize starts an interactive window resize from the given edges.
+func (w *window) RequestWindowResize(edges int) {
+	if w.viewport != nil {
+		w.focusHoldUntil = time.Now().Add(time.Second)
+		w.viewport.RequestWindowResize(edges)
+	}
+}
+
+// RequestWindowMinimize iconifies the window.
+func (w *window) RequestWindowMinimize() {
+	if w.viewport != nil {
+		w.viewport.Iconify()
+	}
+}
+
+// RequestWindowMaximize toggles the maximized state of the window.
+func (w *window) RequestWindowMaximize() {
+	if w.viewport == nil {
+		return
+	}
+	if w.viewport.GetAttrib(glfw.Maximized) == 1 {
+		w.viewport.Restore()
+		return
+	}
+	w.viewport.Maximize()
+}
+
+// SetWindowMargin declares a transparent margin around the visible content.
+func (w *window) SetWindowMargin(margin int) {
+	w.csdMargin = margin
+	w.applyWindowMargin()
+}
+
+// IsMaximized reports whether the window is currently maximized.
+func (w *window) IsMaximized() bool {
+	return w.maximized
+}
+
+// refreshWindowState polls the compositor state that has no GLFW callback
+// (tiled edges) and notifies the application when it changes.
+func (w *window) refreshWindowState() {
+	if w.viewport == nil {
+		return
+	}
+	tiled := w.viewport.TiledEdges()
+	if tiled == w.tiledEdges {
+		return
+	}
+	if w.tiledStateChanged(tiled) {
+		w.restoreFloatingSize()
+	}
+	w.refreshDecorations()
+	if w.onStateChanged != nil {
+		w.onStateChanged()
+	}
+}
+
+// tiledStateChanged records a change of the compositor tiled state. Leaving a
+// tiled edge is special: the compositor sends a 0x0 configure and lets the
+// client choose the size, so there is no size callback to restore the window.
+// It returns true when the caller must restore the floating size; false when
+// the compositor already chose a size, and when the window is now maximized or
+// full screen, because those states own the geometry.
+func (w *window) tiledStateChanged(tiled int) bool {
+	wasTiled := w.tiledEdges != 0
+	w.tiledEdges = tiled
+
+	if tiled != 0 {
+		// The configure that tiled the window has already applied its size.
+		w.tiledWidth, w.tiledHeight = w.width, w.height
+		return false
+	}
+	if !wasTiled || w.maximized || w.fullScreen {
+		return false
+	}
+	if w.width != w.tiledWidth || w.height != w.tiledHeight {
+		// The compositor restored a size in the configure, nothing to do.
+		return false
+	}
+	return w.floatingWidth > 0 && w.floatingHeight > 0
+}
+
+// restoreFloatingSize asks the compositor for the size the window had before it
+// was tiled. Setting the surface size does not emit a resize callback on
+// Wayland, so processResized applies the new size to the canvas as well.
+func (w *window) restoreFloatingSize() {
+	w.viewport.SetSize(w.floatingWidth, w.floatingHeight)
+	w.processResized(w.floatingWidth, w.floatingHeight)
+}
+
+// TiledEdges returns the edges the window is tiled against, or 0 when floating.
+func (w *window) TiledEdges() int {
+	if w.viewport == nil {
+		return 0
+	}
+	return w.viewport.TiledEdges()
+}
+
+// SetOnWindowStateChanged registers a callback for maximize/restore.
+func (w *window) SetOnWindowStateChanged(f func()) {
+	w.onStateChanged = f
+}
+
+// applyWindowMargin tells the compositor about the visible part of the surface:
+// the shadow margin is not part of the window, and does not take input.
+func (w *window) applyWindowMargin() {
+	if w.viewport == nil {
+		return
+	}
+
+	// Tiled windows dock against the screen edges: no margin and no shadow.
+	tiled := w.tiledEdges
+
+	// A maximized, tiled or full screen window has no margin: it fills the area.
+	flat := w.maximized || tiled != 0 || w.fullScreen
+
+	if w.csdMargin <= 0 || flat {
+		// Reset the input region to the whole surface.
+		if flat {
+			w.viewport.SetInputRegion(0, 0, 0, 0)
+		}
+		return
+	}
+	size := w.canvas.Size()
+	margin := w.csdMargin
+	width := int(size.Width) - 2*margin
+	height := int(size.Height) - 2*margin
+	if width <= 0 || height <= 0 {
+		return
+	}
+	// The window geometry is deliberately not set: some compositors feed it
+	// back as the next configure size, which shrinks the window by one margin
+	// on every focus or workspace change. The input region is enough to let
+	// clicks through the shadow.
+	w.viewport.SetInputRegion(margin, margin, width, height)
 }
