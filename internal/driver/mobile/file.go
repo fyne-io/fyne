@@ -2,6 +2,8 @@ package mobile
 
 import (
 	"io"
+	"os"
+	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/internal/driver/mobile/app"
@@ -26,6 +28,41 @@ func fileReaderForURI(u fyne.URI) (fyne.URIReadCloser, error) {
 	}
 	file.ReadCloser = read
 	return file, err
+}
+
+type fileReadSeeker struct {
+	*os.File
+	uri  fyne.URI
+	done func() error
+
+	closeOnce sync.Once
+	closeErr  error
+}
+
+func (f *fileReadSeeker) Close() error {
+	f.closeOnce.Do(func() {
+		f.closeErr = f.File.Close()
+		if f.done == nil {
+			return
+		}
+		if err := f.done(); f.closeErr == nil {
+			f.closeErr = err
+		}
+	})
+	return f.closeErr
+}
+
+func (f *fileReadSeeker) URI() fyne.URI {
+	return f.uri
+}
+
+func fileReadSeekerForURI(u fyne.URI) (fyne.URIReadSeekCloser, error) {
+	f, done, err := nativeFileOpenSeekable(u)
+	if err != nil {
+		return nil, err
+	}
+
+	return &fileReadSeeker{File: f, uri: u, done: done}, nil
 }
 
 func mobileFilter(filter storage.FileFilter) *app.FileFilter {

@@ -2,16 +2,20 @@ package repository
 
 import (
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/storage/repository"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func checkExistance(p string) bool {
@@ -118,6 +122,86 @@ func TestFileRepositoryReader(t *testing.T) {
 	bazCanRead, err := storage.CanRead(baz)
 	assert.False(t, bazCanRead)
 	assert.Nil(t, err)
+}
+
+func TestFileRepositoryReadSeeker(t *testing.T) {
+	dir := t.TempDir()
+	fooPath := path.Join(dir, "foo")
+	err := os.WriteFile(fooPath, []byte("0123456789"), 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f := NewFileRepository()
+	repository.Register("file", f)
+
+	foo := storage.NewFileURI(fooPath)
+	r, err := storage.ReadSeeker(foo)
+	require.NoError(t, err)
+	defer r.Close()
+	assert.Equal(t, foo, r.URI())
+
+	buf := make([]byte, 3)
+	pos, err := r.Seek(4, io.SeekStart)
+	assert.NoError(t, err)
+	assert.Equal(t, int64(4), pos)
+	_, err = io.ReadFull(r, buf)
+	assert.NoError(t, err)
+	assert.Equal(t, "456", string(buf))
+
+	pos, err = r.Seek(-2, io.SeekCurrent)
+	assert.NoError(t, err)
+	assert.Equal(t, int64(5), pos)
+	_, err = io.ReadFull(r, buf)
+	assert.NoError(t, err)
+	assert.Equal(t, "567", string(buf))
+
+	pos, err = r.Seek(-3, io.SeekEnd)
+	assert.NoError(t, err)
+	assert.Equal(t, int64(7), pos)
+	rest, err := io.ReadAll(r)
+	assert.NoError(t, err)
+	assert.Equal(t, "789", string(rest))
+
+	missing, err := storage.ReadSeeker(storage.NewFileURI(path.Join(dir, "missing")))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	assert.True(t, missing == nil, "expected a nil interface, got %#v", missing)
+
+	folder, err := storage.ReadSeeker(storage.NewFileURI(dir))
+	assert.Error(t, err)
+	assert.NotErrorIs(t, err, repository.ErrOperationNotSupported)
+	assert.True(t, folder == nil, "expected a nil interface, got %#v", folder)
+}
+
+type modeInfo fs.FileMode
+
+func (modeInfo) Name() string        { return "test" }
+func (modeInfo) Size() int64         { return 0 }
+func (m modeInfo) Mode() fs.FileMode { return fs.FileMode(m) }
+func (modeInfo) ModTime() time.Time  { return time.Time{} }
+func (m modeInfo) IsDir() bool       { return fs.FileMode(m).IsDir() }
+func (modeInfo) Sys() any            { return nil }
+
+func TestCheckFileType(t *testing.T) {
+	assert.NoError(t, checkFileType("test", modeInfo(0)))
+	// Windows reports cloud files, such as OneDrive files on demand, as irregular
+	assert.NoError(t, checkFileType("test", modeInfo(fs.ModeIrregular)))
+
+	for _, mode := range []fs.FileMode{fs.ModeNamedPipe, fs.ModeSocket, fs.ModeDevice, fs.ModeDevice | fs.ModeCharDevice} {
+		assert.ErrorIs(t, checkFileType("test", modeInfo(mode)), repository.ErrOperationNotSupported, mode.String())
+	}
+
+	err := checkFileType("test", modeInfo(fs.ModeDir))
+	assert.ErrorIs(t, err, syscall.EISDIR)
+	assert.NotErrorIs(t, err, repository.ErrOperationNotSupported)
+}
+
+func TestSeekError(t *testing.T) {
+	notSeekable := &os.PathError{Op: "seek", Path: "foo", Err: syscall.ESPIPE}
+	assert.ErrorIs(t, seekError(notSeekable), repository.ErrOperationNotSupported)
+
+	failed := &os.PathError{Op: "seek", Path: "foo", Err: syscall.EIO}
+	assert.Equal(t, failed, seekError(failed))
 }
 
 func TestFileRepositoryWriter(t *testing.T) {
