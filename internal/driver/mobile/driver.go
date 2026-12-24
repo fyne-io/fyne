@@ -36,9 +36,11 @@ import (
 const (
 	tapMoveDecay        = 0.97                   // how much should the scroll continue decay on each frame?
 	tapMoveEndThreshold = 2.0                    // at what offset will we stop decaying?
+	tapMoveInterval     = 16 * time.Millisecond  // approximate frame duration for one flick step
 	tapMoveThreshold    = 4.0                    // how far can we move before it is a drag
 	tapSecondaryDelay   = 300 * time.Millisecond // how long before secondary tap
 	tapDoubleDelay      = 500 * time.Millisecond // max duration between taps for a DoubleTap event
+	touchMaxAge         = 100 * time.Millisecond // maximum age of movement used to start a flick
 )
 
 // Configuration is the system information about the current device
@@ -66,6 +68,9 @@ type driver struct {
 	running         bool
 	queuedFuncs     *async.UnboundedChan[func()]
 	inertiaCancel   chan struct{}
+	touchPos        fyne.Position
+	touchTime       time.Time
+	touchVelocity   fyne.Delta
 }
 
 // Declare conformity with Driver
@@ -261,14 +266,7 @@ func (d *driver) Run() {
 				case paint.Event:
 					d.handlePaint(e, current)
 				case touch.Event:
-					switch e.Type {
-					case touch.TypeBegin:
-						d.tapDownCanvas(current, e.X, e.Y, e.Sequence)
-					case touch.TypeMove:
-						d.tapMoveCanvas(current, e.X, e.Y, e.Sequence)
-					case touch.TypeEnd:
-						d.tapUpCanvas(current, e.X, e.Y, e.Sequence)
-					}
+					d.handleTouch(current, e)
 				case mouse.ScrollEvent:
 					d.scrollCanvas(current, e)
 				case key.Event:
@@ -290,6 +288,21 @@ func (d *driver) Run() {
 
 func (*driver) SetDisableScreenBlanking(disable bool) {
 	setDisableScreenBlank(disable)
+}
+
+func (d *driver) handleTouch(w *window, e touch.Event) {
+	at := e.Time
+	if at.IsZero() {
+		at = time.Now()
+	}
+	switch e.Type {
+	case touch.TypeBegin:
+		d.tapDownCanvas(w, e.X, e.Y, e.Sequence, at)
+	case touch.TypeMove:
+		d.tapMoveCanvas(w, e.X, e.Y, e.Sequence, at)
+	case touch.TypeEnd:
+		d.tapUpCanvas(w, e.X, e.Y, e.Sequence, at)
+	}
 }
 
 func (d *driver) handleLifecycle(e lifecycle.Event, w *window) {
@@ -451,12 +464,47 @@ func (d *driver) setTheme(dark bool) {
 	d.theme = mode
 }
 
-func (d *driver) tapDownCanvas(w *window, x, y float32, tapID touch.Sequence) {
+func (d *driver) beginTouch(pos fyne.Position, at time.Time) {
+	d.touchPos = pos
+	d.touchTime = at
+	d.touchVelocity = fyne.Delta{}
+}
+
+func (d *driver) recordTouch(pos fyne.Position, at time.Time) {
+	elapsed := at.Sub(d.touchTime)
+	if elapsed <= 0 || pos == d.touchPos {
+		return
+	}
+	if elapsed > touchMaxAge {
+		d.touchVelocity = fyne.Delta{}
+	} else {
+		d.touchVelocity = fyne.NewDelta(
+			(pos.X-d.touchPos.X)/float32(elapsed.Seconds()),
+			(pos.Y-d.touchPos.Y)/float32(elapsed.Seconds()),
+		)
+	}
+	d.touchPos = pos
+	d.touchTime = at
+}
+
+// endTouch returns the velocity from the last move events, ignoring the
+// release position.
+func (d *driver) endTouch(_ fyne.Position, at time.Time) fyne.Delta {
+	if at.Sub(d.touchTime) > touchMaxAge {
+		return fyne.Delta{}
+	}
+	return d.touchVelocity
+}
+
+func (d *driver) tapDownCanvas(w *window, x, y float32, tapID touch.Sequence, at time.Time) {
 	d.cancelInertia()
 
 	tapX := scale.ToFyneCoordinate(w.canvas, int(x))
 	tapY := scale.ToFyneCoordinate(w.canvas, int(y))
 	pos := fyne.NewPos(tapX, tapY+tapYOffset)
+	if tapID == 0 {
+		d.beginTouch(pos, at)
+	}
 
 	w.canvas.tapDown(pos, int(tapID))
 }
@@ -473,10 +521,13 @@ func (d *driver) cancelInertia() {
 	d.inertiaCancel = nil
 }
 
-func (*driver) tapMoveCanvas(w *window, x, y float32, tapID touch.Sequence) {
+func (d *driver) tapMoveCanvas(w *window, x, y float32, tapID touch.Sequence, at time.Time) {
 	tapX := scale.ToFyneCoordinate(w.canvas, int(x))
 	tapY := scale.ToFyneCoordinate(w.canvas, int(y))
 	pos := fyne.NewPos(tapX, tapY+tapYOffset)
+	if tapID == 0 {
+		d.recordTouch(pos, at)
+	}
 
 	co, posMovable, _ := w.canvas.findObjectAtPositionMatching(pos, func(object fyne.CanvasObject) bool {
 		if _, ok := object.(mobile.Movable); ok {
@@ -501,10 +552,14 @@ func (*driver) tapMoveCanvas(w *window, x, y float32, tapID touch.Sequence) {
 	}
 }
 
-func (d *driver) tapUpCanvas(w *window, x, y float32, tapID touch.Sequence) {
+func (d *driver) tapUpCanvas(w *window, x, y float32, tapID touch.Sequence, at time.Time) {
 	tapX := scale.ToFyneCoordinate(w.canvas, int(x))
 	tapY := scale.ToFyneCoordinate(w.canvas, int(y))
 	pos := fyne.NewPos(tapX, tapY+tapYOffset)
+	var velocity fyne.Delta
+	if tapID == 0 {
+		velocity = d.endTouch(pos, at)
+	}
 
 	d.cancelInertia()
 	cancel := make(chan struct{})
@@ -519,6 +574,8 @@ func (d *driver) tapUpCanvas(w *window, x, y float32, tapID touch.Sequence) {
 		wid.DoubleTapped(ev)
 	}, func(wid fyne.Draggable, ev *fyne.DragEvent) {
 		e := *ev
+		factor := float32(tapMoveInterval.Seconds())
+		e.Dragged = fyne.NewDelta(velocity.DX*factor, velocity.DY*factor)
 		if math.Abs(float64(e.Dragged.DX)) <= tapMoveEndThreshold && math.Abs(float64(e.Dragged.DY)) <= tapMoveEndThreshold {
 			wid.DragEnd()
 			return
@@ -535,7 +592,7 @@ func (d *driver) tapUpCanvas(w *window, x, y float32, tapID touch.Sequence) {
 
 // flick decays a drag until it stops or a new touch cancels it.
 func (d *driver) flick(cancel <-chan struct{}, wid fyne.Draggable, e fyne.DragEvent) {
-	ticker := time.NewTicker(time.Millisecond * 16)
+	ticker := time.NewTicker(tapMoveInterval)
 	defer ticker.Stop()
 	defer func() { d.DoFromGoroutine(wid.DragEnd, false) }()
 
