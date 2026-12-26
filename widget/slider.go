@@ -367,8 +367,13 @@ func (s *Slider) CreateRenderer() fyne.WidgetRenderer {
 }
 
 func (s *Slider) almostEqual(a, b float64) bool {
-	delta := math.Abs(a - b)
-	return delta <= s.Step/2
+	withinHalfStep := math.Abs(a-b) <= s.Step/2
+	if a == s.Min || a == s.Max || b == s.Min || b == s.Max {
+		// An endpoint can be less than half a step away. Only ignore
+		// rounding to the adjacent floating-point value here.
+		return withinHalfStep && math.Nextafter(a, b) == b
+	}
+	return withinHalfStep
 }
 
 func (s *Slider) updateFromData(data binding.DataItem) {
