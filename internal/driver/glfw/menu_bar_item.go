@@ -25,6 +25,7 @@ type menuBarItem struct {
 	active  bool
 	child   *publicWidget.Menu
 	hovered bool
+	search  fyne.Focusable // only set for the Help menu
 }
 
 func isHelpMenu(menu *fyne.Menu) bool {
@@ -34,7 +35,9 @@ func isHelpMenu(menu *fyne.Menu) bool {
 func (i *menuBarItem) Child() *publicWidget.Menu {
 	if i.child == nil {
 		if isHelpMenu(i.Menu) && i.Parent.mainMenu != nil {
-			i.child = publicWidget.NewMenuWithGlobalSearch(i.Menu, i.Parent.mainMenu)
+			menu, search := widget.NewSearchMenu(i.Menu, i.Parent.mainMenu)
+			i.child = menu.(*publicWidget.Menu)
+			i.search = search
 		} else {
 			i.child = publicWidget.NewMenu(i.Menu)
 		}
@@ -42,6 +45,13 @@ func (i *menuBarItem) Child() *publicWidget.Menu {
 		i.child.OnDismiss = i.Parent.deactivate
 	}
 	return i.child
+}
+
+// focusSearch focuses the search field of the item’s menu if it has one.
+func (i *menuBarItem) focusSearch() {
+	if i.search != nil {
+		i.Parent.canvas.Focus(i.search)
+	}
 }
 
 // CreateRenderer returns a new renderer for the menu bar item.

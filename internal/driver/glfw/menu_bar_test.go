@@ -465,6 +465,8 @@ func TestMenuBar(t *testing.T) {
 			// When Help menu is opened, the search entry gets focus, so we check
 			// that the Help menu is the active item in the menu bar
 			require.Equal(t, menuBar.Items[2], menuBar.activeItem, "Help menu should be the active item")
+			require.NotNil(t, menuBar.activeItem.search)
+			require.Equal(t, menuBar.activeItem.search, c.Focused())
 
 			test.MoveMouse(c, fileMenuPos.Add(fyne.NewPos(1, 0)))
 			assert.Equal(t, menuBar.Items[0], c.Focused())

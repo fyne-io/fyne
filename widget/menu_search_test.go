@@ -127,11 +127,10 @@ func TestMenuWithGlobalSearch_Creation(t *testing.T) {
 		helpMenu,
 	)
 
-	m := NewMenuWithGlobalSearch(helpMenu, mainMenu)
+	m := newMenuWithGlobalSearch(helpMenu, mainMenu)
 
 	assert.NotNil(t, m)
 	assert.NotNil(t, m.globalSearch)
-	assert.True(t, m.searchEnabled)
 	assert.NotNil(t, m.searchEntry)
 
 	// Should have search entry, separator, and original items
@@ -151,7 +150,7 @@ func TestMenuWithGlobalSearch_SearchAndDisplay(t *testing.T) {
 	)
 
 	mainMenu := fyne.NewMainMenu(fileMenu, helpMenu)
-	m := NewMenuWithGlobalSearch(helpMenu, mainMenu)
+	m := newMenuWithGlobalSearch(helpMenu, mainMenu)
 
 	m.onGlobalSearchChanged("save")
 
@@ -174,7 +173,7 @@ func TestMenuWithGlobalSearch_ResetSearch(t *testing.T) {
 		helpMenu,
 	)
 
-	m := NewMenuWithGlobalSearch(helpMenu, mainMenu)
+	m := newMenuWithGlobalSearch(helpMenu, mainMenu)
 	originalItemCount := len(m.Items)
 
 	m.onGlobalSearchChanged("save")
@@ -194,7 +193,7 @@ func TestMenuWithGlobalSearch_NoResults(t *testing.T) {
 		helpMenu,
 	)
 
-	m := NewMenuWithGlobalSearch(helpMenu, mainMenu)
+	m := newMenuWithGlobalSearch(helpMenu, mainMenu)
 	m.onGlobalSearchChanged("xyz")
 
 	hasNoResults := false

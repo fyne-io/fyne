@@ -89,7 +89,7 @@ func (b *MenuBar) activateChild(item *menuBarItem) {
 	item.Refresh()
 	if child := item.Child(); child != nil {
 		child.Show()
-		child.FocusSearchOn(b.canvas)
+		item.focusSearch()
 	}
 	b.Refresh()
 }
@@ -118,9 +118,7 @@ func (b *MenuBar) toggle(item *menuBarItem) {
 	} else {
 		b.activateChild(item)
 		b.canvas.Focus(item)
-		if child := item.Child(); child != nil {
-			child.FocusSearchOn(b.canvas)
-		}
+		item.focusSearch()
 	}
 }
 
