@@ -3,6 +3,7 @@ package painter_test
 import (
 	"image"
 	"image/color"
+	"math"
 	"strings"
 	"testing"
 
@@ -159,7 +160,7 @@ func TestMeasureString(t *testing.T) {
 			size:     40,
 			string:   "Missing: स",
 			tabWidth: 4,
-			want:     189.65625,
+			want:     205.65625,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -167,6 +168,44 @@ func TestMeasureString(t *testing.T) {
 			fontMap := &intTest.FontMap{faces.Fonts.ResolveFace(' ')} // first (ascii) font
 			got, _ := painter.MeasureString(fontMap, tt.string, tt.size, fyne.TextStyle{TabWidth: tt.tabWidth})
 			assert.Equal(t, tt.want, got.Width)
+		})
+	}
+}
+
+func TestMeasureString_MissingGlyphDrawnAsReplacement(t *testing.T) {
+	for name, tt := range map[string]struct {
+		style  fyne.TextStyle
+		string string
+	}{
+		"control character": {string: "\x01"},
+		"several":           {string: "\x03\x02\x01"},
+		"inside text":       {string: "A\x01B"},
+		"delete character":  {string: "\x7f"},
+		"before a tab":      {string: "\x01\tB"},
+		"bold":              {style: fyne.TextStyle{Bold: true}, string: "\x03\x02\x01ABC"},
+		"monospace":         {style: fyne.TextStyle{Monospace: true}, string: "\x03\x02\x01ABC"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			faces := painter.CachedFontFace(tt.style, nil, nil).Fonts
+			replaced := strings.Map(func(r rune) rune {
+				if r == '\x7f' || (r < ' ' && r != '\t') {
+					return '\ufffd'
+				}
+				return r
+			}, tt.string)
+
+			got, _ := painter.MeasureString(faces, tt.string, 20, tt.style)
+			want, _ := painter.MeasureString(faces, replaced, 20, tt.style)
+			assert.Equal(t, want, got)
+
+			img := image.NewNRGBA(image.Rect(0, 0, 200, 40))
+			painter.DrawString(img, tt.string, color.Black, faces, 20, 1, tt.style)
+			beyond := image.Rect(int(math.Ceil(float64(got.Width))), 0, 200, 40)
+			for y := beyond.Min.Y; y < beyond.Max.Y; y++ {
+				for x := beyond.Min.X; x < beyond.Max.X; x++ {
+					assert.Zero(t, img.NRGBAAt(x, y).A, "drawn past the measured width at %d,%d", x, y)
+				}
+			}
 		})
 	}
 }
