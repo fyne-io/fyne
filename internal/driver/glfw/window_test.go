@@ -17,7 +17,6 @@ import (
 	"fyne.io/fyne/v2/internal/build"
 	"fyne.io/fyne/v2/internal/cache"
 	"fyne.io/fyne/v2/internal/scale"
-	internalTest "fyne.io/fyne/v2/internal/test"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
@@ -394,7 +393,7 @@ func TestWindow_HandleHoverable(t *testing.T) {
 func TestWindow_HandleOutsideHoverableObject(t *testing.T) {
 	w := createWindow("Test")
 	runOnMain(func() {
-		test.ApplyTheme(t, internalTest.DarkTheme(theme.DefaultTheme()))
+		test.ApplyTheme(t, test.Theme())
 	})
 	l := widget.NewList(
 		func() int { return 2 },
@@ -1432,7 +1431,7 @@ func TestWindow_TappedSecondary_OnPrimaryOnlyTarget(t *testing.T) {
 func TestWindow_TappedIgnoresScrollerClip(t *testing.T) {
 	w := createWindow("Test")
 	runOnMain(func() {
-		fyne.CurrentApp().Settings().SetTheme(internalTest.DarkTheme(theme.DefaultTheme()))
+		fyne.CurrentApp().Settings().SetTheme(test.Theme())
 	})
 	rect := canvas.NewRectangle(color.White)
 	rect.SetMinSize(fyne.NewSize(100, 100))
@@ -1690,7 +1689,7 @@ func TestWindow_SetPadded(t *testing.T) {
 		menuHeight = canvas.NewText("", color.Black).MinSize().Height + theme.Padding()*2
 	}
 	runOnMain(func() {
-		fyne.CurrentApp().Settings().SetTheme(internalTest.DarkTheme(theme.DefaultTheme()))
+		fyne.CurrentApp().Settings().SetTheme(test.Theme())
 	})
 	tests := []struct {
 		name               string

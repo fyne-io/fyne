@@ -15,7 +15,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/internal/async"
 	"fyne.io/fyne/v2/internal/build"
-	internalTest "fyne.io/fyne/v2/internal/test"
+	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -535,7 +535,7 @@ func TestGlCanvas_Scale(t *testing.T) {
 
 func TestGlCanvas_SetContent(t *testing.T) {
 	runOnMain(func() {
-		fyne.CurrentApp().Settings().SetTheme(internalTest.DarkTheme(theme.DefaultTheme()))
+		fyne.CurrentApp().Settings().SetTheme(test.Theme())
 	})
 	var menuHeight float32
 	if build.HasNativeMenu {

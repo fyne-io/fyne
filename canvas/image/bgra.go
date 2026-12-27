@@ -25,7 +25,7 @@ type BGRA struct {
 
 // At returns the color of the pixel at (x, y).
 func (b *BGRA) At(x, y int) color.Color {
-	if !(image.Point{X: x, Y: y}.In(b.Rect)) {
+	if !(image.Point{X: x, Y: y}).In(b.Rect) {
 		return color.RGBA{}
 	}
 	i := (y-b.Rect.Min.Y)*b.Stride + (x-b.Rect.Min.X)*4

@@ -5,32 +5,32 @@
 				<container size="192x292">
 					<widget size="192x35" type="*widget.listItem">
 						<widget size="192x35" type="*widget.Entry">
-							<rectangle fillColor="inputBackground" pos="1,1" radius="5" size="190x33"/>
-							<rectangle radius="5" size="190x33" strokeColor="disabled" strokeWidth="1"/>
-							<widget pos="0,1" size="192x33" type="*widget.Scroll">
-								<widget size="192x33" type="*widget.entryContent">
-									<widget size="192x33" type="*widget.RichText">
-										<text color="placeholder" pos="8,7" size="0x19"></text>
+							<rectangle fillColor="inputBackground" pos="2,2" radius="4" size="188x31"/>
+							<rectangle pos="1,1" radius="4" size="189x32" strokeColor="inputBorder" strokeWidth="2"/>
+							<widget pos="0,2" size="192x31" type="*widget.Scroll">
+								<widget size="192x31" type="*widget.entryContent">
+									<widget size="192x31" type="*widget.RichText">
+										<text color="placeholder" pos="8,6" size="0x19"></text>
 									</widget>
-									<widget size="192x33" type="*widget.RichText">
-										<text pos="8,7" size="0x19"></text>
+									<widget size="192x31" type="*widget.RichText">
+										<text pos="8,6" size="0x19"></text>
 									</widget>
 								</widget>
 							</widget>
 						</widget>
 					</widget>
 					<widget pos="0,39" size="192x35" type="*widget.listItem">
-						<rectangle fillColor="hover" radius="3" size="192x35"/>
+						<rectangle fillColor="hover" radius="4" size="192x35"/>
 						<widget size="192x35" type="*widget.Entry">
-							<rectangle fillColor="inputBackground" pos="1,1" radius="5" size="190x33"/>
-							<rectangle radius="5" size="190x33" strokeColor="disabled" strokeWidth="1"/>
-							<widget pos="0,1" size="192x33" type="*widget.Scroll">
-								<widget size="192x33" type="*widget.entryContent">
-									<widget size="192x33" type="*widget.RichText">
-										<text color="placeholder" pos="8,7" size="0x19"></text>
+							<rectangle fillColor="inputBackground" pos="2,2" radius="4" size="188x31"/>
+							<rectangle pos="1,1" radius="4" size="189x32" strokeColor="inputBorder" strokeWidth="2"/>
+							<widget pos="0,2" size="192x31" type="*widget.Scroll">
+								<widget size="192x31" type="*widget.entryContent">
+									<widget size="192x31" type="*widget.RichText">
+										<text color="placeholder" pos="8,6" size="0x19"></text>
 									</widget>
-									<widget size="192x33" type="*widget.RichText">
-										<text pos="8,7" size="0x19"></text>
+									<widget size="192x31" type="*widget.RichText">
+										<text pos="8,6" size="0x19"></text>
 									</widget>
 								</widget>
 							</widget>
