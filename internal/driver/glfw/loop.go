@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/internal/goos"
 	"fyne.io/fyne/v2/internal/painter"
 	"fyne.io/fyne/v2/internal/scale"
+	"fyne.io/fyne/v2/internal/svg"
 )
 
 type funcData struct {
@@ -99,6 +100,11 @@ func (w *window) markCacheAlive() {
 func (*gLDriver) applyThemeToWindow(w fyne.Window) {
 	if win, ok := w.(*window); ok {
 		win.setDarkMode()
+
+		// A vector icon can take its colours from the theme, so draw it again.
+		if win.icon != nil && svg.IsResourceSVG(win.icon) {
+			win.SetIcon(win.icon)
+		}
 	}
 }
 
