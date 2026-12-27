@@ -412,7 +412,7 @@ func (w *window) movedWithState(iconified, x, y int) {
 }
 
 func (w *window) resized(_ *glfw.Window, width, height int) {
-	w.queueResize(width, height)
+	w.handleResizeEvent(width, height)
 }
 
 // queueResize stores the latest window size. Compositors send many configure
