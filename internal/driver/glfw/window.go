@@ -328,6 +328,7 @@ func (w *window) processMoved(x, y int) {
 }
 
 func (w *window) processResized(width, height int) {
+	w.clearPendingResize()
 	canvasSize := w.computeCanvasSize(width, height)
 	if !w.fullScreen {
 		w.width = scale.ToScreenCoordinate(w.canvas, canvasSize.Width)
@@ -367,10 +368,6 @@ func (w *window) processFrameSized(width, height int) {
 		w.canvas.texScale = newTexScale
 		w.canvas.Refresh(w.canvas.Content()) // reset graphics to apply texture scale
 	}
-}
-
-func (w *window) processRefresh() {
-	refreshWindow(w)
 }
 
 func (*window) findObjectAtPositionMatching(c *glCanvas, mouse fyne.Position, matches func(object fyne.CanvasObject) bool) (fyne.CanvasObject, fyne.Position, int) {

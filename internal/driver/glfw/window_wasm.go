@@ -178,6 +178,12 @@ func (w *window) takePendingResize() (fyne.Size, bool) {
 	return fyne.Size{}, false
 }
 
+func (w *window) clearPendingResize() {}
+
+func (w *window) processRefresh() {
+	refreshWindow(w)
+}
+
 func (w *window) frameSized(_ *glfw.Window, width, height int) {
 	runOnMain(func() {
 		w.processFrameSized(width, height)
