@@ -242,29 +242,7 @@ func (d *driver) Run() {
 				case lifecycle.Event:
 					d.handleLifecycle(e, current)
 				case size.Event:
-					if e.WidthPx <= 0 {
-						continue
-					}
-					d.currentSize = e
-					currentOrientation = e.Orientation
-					currentDPI = e.PixelsPerPt * 72
-					d.setTheme(e.DarkMode)
-
-					dev := &d.device
-					insetChange := dev.safeTop != e.InsetTopPx || dev.safeBottom != e.InsetBottomPx ||
-						dev.safeLeft != e.InsetLeftPx || dev.safeRight != e.InsetRightPx
-					dev.safeTop = e.InsetTopPx
-					dev.safeLeft = e.InsetLeftPx
-					dev.safeBottom = e.InsetBottomPx
-					dev.safeRight = e.InsetRightPx
-					c.scale = fyne.CurrentDevice().SystemScaleForWindow(nil)
-					c.Painter().SetFrameBufferScale(1.0)
-
-					if insetChange {
-						current.canvas.sizeContent(current.canvas.size) // even if size didn't change we invalidate
-					}
-					// make sure that we paint on the next frame
-					c.Content().Refresh()
+					d.handleSize(e, current)
 				case paint.Event:
 					d.handlePaint(e, current)
 				case touch.Event:
@@ -337,6 +315,36 @@ func (d *driver) handleLifecycle(e lifecycle.Event, w *window) {
 			f()
 		}
 	}
+}
+
+// pointsPerInch converts the pixels per point that a size event reports to dots per inch.
+const pointsPerInch = 72
+
+func (d *driver) handleSize(e size.Event, current *window) {
+	c, _ := current.Canvas().(*canvas)
+	if e.WidthPx <= 0 {
+		return
+	}
+	d.currentSize = e
+	currentOrientation = e.Orientation
+	currentDPI = e.PixelsPerPt * pointsPerInch
+	d.setTheme(e.DarkMode)
+
+	dev := &d.device
+	insetChange := dev.safeTop != e.InsetTopPx || dev.safeBottom != e.InsetBottomPx ||
+		dev.safeLeft != e.InsetLeftPx || dev.safeRight != e.InsetRightPx
+	dev.safeTop = e.InsetTopPx
+	dev.safeLeft = e.InsetLeftPx
+	dev.safeBottom = e.InsetBottomPx
+	dev.safeRight = e.InsetRightPx
+	c.scale = fyne.CurrentDevice().SystemScaleForWindow(nil)
+	c.Painter().SetFrameBufferScale(1.0)
+
+	if insetChange {
+		current.canvas.sizeContent(current.canvas.size) // even if size didn't change we invalidate
+	}
+	// make sure that we paint on the next frame
+	c.Content().Refresh()
 }
 
 func (d *driver) handlePaint(e paint.Event, w *window) {
