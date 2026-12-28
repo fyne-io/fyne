@@ -153,16 +153,16 @@ func (p *colorAdvancedPicker) CreateRenderer() fyne.WidgetRenderer {
 	})
 
 	// Hex
-	hex := newUserChangeEntry("")
-	hex.setOnChanged(func(text string) {
+	hex := &widget.Entry{}
+	hex.OnChanged = func(text string) {
 		c, err := col.Parse(text)
 		if err != nil {
 			fyne.LogError("Error parsing color: "+text, err)
 			// TODO trigger entry invalid state
-		} else {
+		} else if colorToString(c) != colorToString(p.Color()) {
 			p.SetColor(c)
 		}
-	})
+	}
 
 	contents := container.NewPadded(container.NewVBox(
 		container.NewGridWithColumns(3,
@@ -264,7 +264,7 @@ type colorPickerRenderer struct {
 	wheel             *colorWheel
 	preview           *colorPreview
 	alphaChannel      *colorChannel
-	hex               *userChangeEntry
+	hex               *widget.Entry
 	contents          fyne.CanvasObject
 }
 
@@ -295,6 +295,9 @@ func (r *colorPickerRenderer) updateObjects() {
 	// Alpha
 	r.alphaChannel.SetValue(int(r.picker.Alpha))
 
-	// Hex
-	r.hex.SetText(colorToString(c))
+	// Hex, unless it already shows this color, as it may still be being typed
+	text := colorToString(c)
+	if typed, err := col.Parse(r.hex.Text); err != nil || colorToString(typed) != text {
+		r.hex.SetText(text)
+	}
 }

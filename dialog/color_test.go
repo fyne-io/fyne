@@ -407,3 +407,53 @@ func Test_hueToChannel(t *testing.T) {
 		})
 	}
 }
+
+func Test_colorAdvancedPicker_TypeHex(t *testing.T) {
+	test.NewTempApp(t)
+
+	for typed, want := range map[string]color.NRGBA{
+		"#f00":      {R: 0xff, A: 0xff},
+		"#ff0000":   {R: 0xff, A: 0xff},
+		"1a2b3c":    {R: 0x1a, G: 0x2b, B: 0x3c, A: 0xff},
+		"#1A2B3C":   {R: 0x1a, G: 0x2b, B: 0x3c, A: 0xff},
+		"#1a2b3c4d": {R: 0x1a, G: 0x2b, B: 0x3c, A: 0x4d},
+	} {
+		t.Run(typed, func(t *testing.T) {
+			picker := newColorAdvancedPicker(color.White, nil)
+			r := test.TempWidgetRenderer(t, picker).(*colorPickerRenderer)
+			assert.Equal(t, "#ffffff", r.hex.Text)
+
+			r.hex.SetText("")
+			test.Type(r.hex, typed)
+			assert.Equal(t, typed, r.hex.Text)
+			assert.Equal(t, &want, picker.Color())
+
+			// a color picked elsewhere still replaces the typed text
+			picker.SetColor(color.Black)
+			assert.Equal(t, "#000000", r.hex.Text)
+		})
+	}
+}
+
+func Test_colorAdvancedPicker_EditHex(t *testing.T) {
+	a := test.NewTempApp(t)
+	a.Clipboard().SetContent("#112233")
+
+	white := color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	picker := newColorAdvancedPicker(white, nil)
+	r := test.TempWidgetRenderer(t, picker).(*colorPickerRenderer)
+
+	r.redChannel.SetValue(0x80)
+	assert.Equal(t, "#80ffff", r.hex.Text)
+	assert.Equal(t, white, picker.previousColor)
+
+	r.hex.TypedShortcut(&fyne.ShortcutSelectAll{})
+	r.hex.TypedShortcut(&fyne.ShortcutPaste{Clipboard: a.Clipboard()})
+	assert.Equal(t, "#112233", r.hex.Text)
+	assert.Equal(t, &color.NRGBA{R: 0x11, G: 0x22, B: 0x33, A: 0xff}, picker.Color())
+
+	r.hex.Undo() // the paste
+	r.hex.Undo() // the removal of the selection
+	assert.Equal(t, "#80ffff", r.hex.Text)
+	assert.Equal(t, &color.NRGBA{R: 0x80, G: 0xff, B: 0xff, A: 0xff}, picker.Color())
+}

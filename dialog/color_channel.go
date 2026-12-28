@@ -155,13 +155,6 @@ type userChangeEntry struct {
 	userTyped bool
 }
 
-func newUserChangeEntry(text string) *userChangeEntry {
-	e := &userChangeEntry{}
-	e.Text = text
-	e.ExtendBaseWidget(e)
-	return e
-}
-
 func (e *userChangeEntry) setOnChanged(onChanged func(s string)) {
 	e.OnChanged = func(text string) {
 		if !e.userTyped {
