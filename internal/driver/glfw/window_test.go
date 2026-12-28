@@ -3,6 +3,7 @@
 package glfw
 
 import (
+	"flag"
 	"image/color"
 	"net/url"
 	"os"
@@ -36,6 +37,9 @@ func init() {
 // TestMain makes sure that our driver is running on the main thread.
 // This must be done for some of our tests to function correctly.
 func TestMain(m *testing.M) {
+	// Ensure flags are parsed on the right thread.
+	flag.Parse()
+
 	if os.Getenv(quitBeforeRunEnv) != "" {
 		d.Quit()
 		d.Run()
