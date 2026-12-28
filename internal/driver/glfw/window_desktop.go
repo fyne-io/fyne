@@ -412,7 +412,7 @@ func (w *window) movedWithState(iconified, x, y int) {
 }
 
 func (w *window) resized(_ *glfw.Window, width, height int) {
-	w.queueResize(width, height)
+	w.handleResizeEvent(width, height)
 }
 
 // queueResize stores the latest window size. Compositors send many configure
@@ -458,32 +458,42 @@ func (w *window) clearPendingResize() {
 }
 
 // drawPendingFrame applies the latest queued resize and repaints the window
-// right away. On macOS and Windows, glfw.PollEvents blocks inside the platform
-// live resize loop, so the render loop cannot run until the drag ends; GLFW
-// calls the window refresh callback during that loop instead.
+// right away. On Windows, glfw.PollEvents blocks inside the platform live
+// resize loop, so the render loop cannot run until the drag ends; GLFW calls
+// the window refresh callback during that loop instead.
 func (w *window) drawPendingFrame() {
 	if w.isClosing() || !w.visible {
 		return
 	}
 
+	resized := false
 	if size, ok := w.takePendingResize(); ok {
 		w.RunWithContext(func() {
 			w.platformResize(size)
 		})
+		resized = true
 	}
 
+	w.driver.animation.TickAnimations()
 	if !decideRepaint(w.visible, w.frame.ready(), w.canvas.CheckDirtyAndClear) {
 		return
 	}
 	w.RunWithContext(func() {
 		w.driver.repaintWindow(w)
 	})
+	if resized && runtime.GOOS == goos.Windows {
+		// Windows may keep the newly exposed area transparent until the
+		// resized framebuffer has been presented twice.
+		w.RunWithContext(func() {
+			w.driver.repaintWindow(w)
+		})
+	}
 	w.updateAccessibility()
 }
 
 func (w *window) processRefresh() {
 	refreshWindow(w)
-	if runtime.GOOS == goos.Darwin || runtime.GOOS == goos.Windows {
+	if runtime.GOOS == goos.Windows {
 		w.drawPendingFrame()
 	}
 }
@@ -963,7 +973,7 @@ func (w *window) create() {
 		w.canvas.SetPainter(gl.NewPainter(w.canvas, w))
 		w.canvas.Painter().Init()
 
-		if build.IsWayland {
+		if build.IsWayland || runtime.GOOS == goos.Windows {
 			glfw.SwapInterval(0)
 		}
 	})

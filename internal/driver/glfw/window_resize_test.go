@@ -3,6 +3,7 @@
 package glfw
 
 import (
+	"runtime"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -22,6 +23,10 @@ func newResizeTestWindow() *window {
 }
 
 func TestWindow_ResizeEventIsDeferred(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("macOS applies live resize events immediately")
+	}
+
 	w := newResizeTestWindow()
 	initial := fyne.NewSize(100, 80)
 	w.canvas.Resize(initial)
@@ -35,6 +40,19 @@ func TestWindow_ResizeEventIsDeferred(t *testing.T) {
 	assert.Equal(t, 640, w.width)
 	assert.Equal(t, 480, w.height)
 	assert.Equal(t, initial, w.canvas.Size(), "canvas must not be resized from the callback")
+}
+
+func TestWindow_ResizeEventOnDarwinIsImmediate(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS only")
+	}
+
+	w := newResizeTestWindow()
+	w.resized(nil, 640, 480)
+
+	assert.False(t, w.hasPendingResize, "macOS must not defer live resize")
+	assert.Equal(t, 640, w.width)
+	assert.Equal(t, 480, w.height)
 }
 
 func TestWindow_ProgrammaticResizeClearsPending(t *testing.T) {
