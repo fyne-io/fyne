@@ -46,6 +46,9 @@ type gLDriver struct {
 
 	quitBeforeRun bool
 
+	started     bool       // set once the started hook has run
+	pendingOpen []fyne.URI // open requests the system sent before we started
+
 	animation animation.Runner
 
 	currentKeyModifiers fyne.KeyModifier // desktop driver only

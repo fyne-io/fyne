@@ -64,6 +64,8 @@ type driver struct {
 	onConfigChanged func(*Configuration)
 	painting        bool
 	running         bool
+	started         bool       // set once the started hook has run
+	pendingOpen     []fyne.URI // open requests the system sent before we started
 	queuedFuncs     *async.UnboundedChan[func()]
 	inertiaCancel   chan struct{}
 }
@@ -225,6 +227,11 @@ func (d *driver) Run() {
 				if !ok {
 					return // events channel closed, app done
 				}
+				if open, ok := e.(app.OpenEvent); ok {
+					d.handleOpen(open)
+					continue
+				}
+
 				current := d.currentWindow()
 				if current == nil {
 					continue
@@ -371,13 +378,46 @@ func (d *driver) handlePaint(e paint.Event, w *window) {
 	cache.Clean(true)
 }
 
-func (*driver) onStart() {
-	if f := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle).OnStarted(); f != nil {
-		f()
+// handleOpen tells the app that it has been asked to open the resources of an event.
+// Requests that arrive before the app has started are held until it has, as the system
+// can tell us what to open before it reports that the app is alive.
+func (d *driver) handleOpen(e app.OpenEvent) {
+	uris := make([]fyne.URI, 0, len(e.URIs))
+	for _, u := range e.URIs {
+		if uri := nativeURI(u); uri != nil {
+			uris = append(uris, uri)
+		}
+	}
+
+	if !d.started {
+		d.pendingOpen = append(d.pendingOpen, uris...)
+		return
+	}
+	d.opened(uris)
+}
+
+func (*driver) opened(uris []fyne.URI) {
+	if len(uris) == 0 {
+		return
+	}
+	if f := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle).OnOpened(); f != nil {
+		f(uris)
 	}
 }
 
-func (*driver) onStop() {
+func (d *driver) onStart() {
+	if f := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle).OnStarted(); f != nil {
+		f()
+	}
+
+	d.started = true
+	uris := d.pendingOpen
+	d.pendingOpen = nil
+	d.opened(uris)
+}
+
+func (d *driver) onStop() {
+	d.started = false
 	l, _ := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle)
 	if f := l.OnStopped(); f != nil {
 		l.QueueEvent(f)

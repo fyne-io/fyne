@@ -199,6 +199,17 @@ type Lifecycle interface {
 	SetOnEnteredForeground(func())
 	// SetOnExitedForeground hooks into the app losing input focus and going into the background.
 	SetOnExitedForeground(func())
+	// SetOnOpened hooks into the app being asked to open one or more resources, such as the files
+	// that a user chose to open with this app. It is called after the started hook if the app was
+	// launched to open something, and again any time a request arrives while the app is running.
+	//
+	// On desktop systems this includes any command line arguments that are not flags.
+	// If the standard flag package has been parsed before the app runs then its remaining
+	// arguments are used, otherwise all arguments are used as long as none of them is a flag.
+	// An app that parses its arguments in another way should handle them itself.
+	//
+	// Since: 2.9
+	SetOnOpened(func(uris []URI))
 	// SetOnStarted hooks into an event that says the app is now running.
 	SetOnStarted(func())
 	// SetOnStopped hooks into an event that says the app is no longer running.

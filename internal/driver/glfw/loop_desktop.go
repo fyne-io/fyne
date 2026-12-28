@@ -17,6 +17,7 @@ const (
 )
 
 func (*gLDriver) initGLFW() {
+	listenForOpen()
 	switch forcePlatform() {
 	case platformX11:
 		glfw.InitHint(glfw.PlatformHint, int(glfw.PlatformX11))

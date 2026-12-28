@@ -325,6 +325,15 @@ func driverHideVirtualKeyboard() {
 
 var fileCallback func(string, func())
 
+//export urlsOpened
+func urlsOpened(urls **C.char, count C.int) {
+	list := make([]string, 0, int(count))
+	for _, str := range unsafe.Slice(urls, int(count)) {
+		list = append(list, C.GoString(str))
+	}
+	theApp.events.In() <- OpenEvent{URIs: list}
+}
+
 //export filePickerReturned
 func filePickerReturned(str *C.char, urlPtr unsafe.Pointer) {
 	if fileCallback == nil {
