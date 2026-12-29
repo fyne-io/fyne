@@ -19,6 +19,11 @@ import (
 // ListItemID uniquely identifies an item within a list.
 type ListItemID = int
 
+// ListGroupID uniquely identifies a group of items within a list.
+//
+// Since: 2.9
+type ListGroupID = int
+
 // Declare conformity with interfaces.
 var (
 	_ fyne.Widget    = (*List)(nil)
@@ -73,6 +78,32 @@ type List struct {
 	// Since: 2.8
 	OnHighlighted func(id ListItemID) `json:"-"`
 
+	// GroupCount is an optional callback for returning the number of groups that the items are arranged in.
+	// Grouping is enabled when this, `GroupStart` and `CreateHeader` are all set.
+	//
+	// Since: 2.9
+	GroupCount func() int `json:"-"`
+
+	// GroupStart is a callback for returning the ID of the first item in the specified group.
+	// A group continues until the start of the next group, and the last group continues to the end of the list.
+	// The values returned must not decrease as the group ID increases.
+	// Any items before the start of the first group will appear at the top of the list without a header.
+	//
+	// Since: 2.9
+	GroupStart func(group ListGroupID) ListItemID `json:"-"`
+
+	// CreateHeader is a callback invoked to create a new widget to render the header of a group.
+	// Headers are cached and re-used in the same manner as items, and the header
+	// of the group at the top of the list remains visible as its items scroll.
+	//
+	// Since: 2.9
+	CreateHeader func() fyne.CanvasObject `json:"-"`
+
+	// UpdateHeader is a callback invoked to update a header widget to display the specified group.
+	//
+	// Since: 2.9
+	UpdateHeader func(group ListGroupID, header fyne.CanvasObject) `json:"-"`
+
 	currentHighlight ListItemID
 	focused          bool
 	scroller         *widget.Scroll
@@ -82,6 +113,9 @@ type List struct {
 	offsetY          float32
 	offsetUpdated    func(fyne.Position)
 	minSizeCache     fyne.Size
+	headerMin        fyne.Size
+	groupStarts      []ListItemID
+	groupsLoaded     bool
 
 	lastBind *listBind
 }
@@ -153,6 +187,7 @@ func (l *List) CreateRenderer() fyne.WidgetRenderer {
 
 		l.itemMin = item.MinSize()
 	}
+	l.updateHeaderMin()
 
 	layout := &fyne.Container{Layout: newListLayout(l)}
 	l.scroller = widget.NewVScroll(layout)
@@ -198,6 +233,21 @@ func (l *List) RefreshItem(id ListItemID) {
 	}
 }
 
+// RefreshHeader refreshes the header of a single group, specified by the group ID passed in.
+//
+// Since: 2.9
+func (l *List) RefreshHeader(group ListGroupID) {
+	if l.scroller == nil {
+		return
+	}
+	lo, _ := l.scroller.Content.(*fyne.Container).Layout.(*listLayout)
+	if header, ok := lo.headers.search(lo.headers.visible, group); ok {
+		if f := l.UpdateHeader; f != nil {
+			f(group, header.child)
+		}
+	}
+}
+
 // SetItemHeight supports changing the height of the specified list item. Items normally take the height of the template
 // returned from the CreateItem callback. The height parameter uses the same units as a fyne.Size type and refers
 // to the internal content height not including the divider size.
@@ -239,32 +289,66 @@ func (l *List) scrollWithoutItemCheckTo(id ListItemID) {
 	}
 
 	separatorThickness := l.Theme().Size(theme.SizeNamePadding)
-	y := float32(0)
+	y := l.itemOffset(id, separatorThickness)
 	lastItemHeight := l.itemMin.Height
-
-	if len(l.itemHeights) == 0 {
-		y = (float32(id) * l.itemMin.Height) + (float32(id) * separatorThickness)
-	} else {
-		i := 0
-		for ; i < id; i++ {
-			height := l.itemMin.Height
-			if h, ok := l.itemHeights[i]; ok {
-				height = h
-			}
-
-			y += height + separatorThickness
-		}
-		lastItemHeight = l.itemMin.Height
-		if h, ok := l.itemHeights[i]; ok {
-			lastItemHeight = h
-		}
+	if h, ok := l.itemHeights[id]; ok {
+		lastItemHeight = h
 	}
-	if y < l.scroller.Offset.Y {
-		l.scroller.Offset.Y = y
+
+	// items in a group have headers above them, and will scroll underneath the one that is stuck at the top
+	stuck := float32(0)
+	if before := groupsUpTo(l.groups(), id); before > 0 {
+		stuck = l.headerMin.Height + separatorThickness
+		y += float32(before) * stuck
+	}
+
+	if y-stuck < l.scroller.Offset.Y {
+		l.scroller.Offset.Y = y - stuck
 	} else if y+l.itemMin.Height > l.scroller.Offset.Y+l.scroller.Size().Height {
 		l.scroller.Offset.Y = y + lastItemHeight - l.scroller.Size().Height
 	}
 	l.offsetUpdated(l.scroller.Offset)
+}
+
+// itemOffset returns the distance from the top of the first item to the top of the one specified, ignoring any headers.
+func (l *List) itemOffset(id ListItemID, padding float32) float32 {
+	if len(l.itemHeights) == 0 {
+		return float32(id) * (l.itemMin.Height + padding)
+	}
+
+	y := float32(0)
+	for i := 0; i < id; i++ {
+		height := l.itemMin.Height
+		if h, ok := l.itemHeights[i]; ok {
+			height = h
+		}
+
+		y += height + padding
+	}
+	return y
+}
+
+// groups returns the first item ID of each group, or nil if this list is not grouped.
+func (l *List) groups() []ListItemID {
+	if l.GroupCount == nil || l.GroupStart == nil || l.CreateHeader == nil {
+		return nil
+	}
+	if !l.groupsLoaded {
+		length := 0
+		if f := l.Length; f != nil {
+			length = f()
+		}
+		l.groupStarts = loadGroupStarts(l.GroupCount, l.GroupStart, length, l.groupStarts)
+		l.groupsLoaded = true
+	}
+	return l.groupStarts
+}
+
+func (l *List) updateHeaderMin() {
+	l.headerMin = fyne.Size{}
+	if f := l.CreateHeader; f != nil {
+		l.headerMin = createItemAndApplyThemeScope(f, l).MinSize()
+	}
 }
 
 // Resize is called when this list should change size. We refresh to ensure invisible items are drawn.
@@ -459,6 +543,7 @@ func (l *List) UnselectAll() {
 // Refresh causes this List to be redrawn in its current state
 func (l *List) Refresh() {
 	l.minSizeCache = fyne.Size{}
+	l.groupsLoaded = false
 	l.BaseWidget.Refresh()
 }
 
@@ -472,10 +557,11 @@ func (l *List) contentMinSize() fyne.Size {
 		return fyne.NewSize(0, 0)
 	}
 	items := l.Length()
+	headers := float32(len(l.groups())) * (l.headerMin.Height + separatorThickness)
 
 	if len(l.itemHeights) == 0 {
-		return fyne.NewSize(l.itemMin.Width,
-			(l.itemMin.Height+separatorThickness)*float32(items)-separatorThickness)
+		return fyne.NewSize(max(l.itemMin.Width, l.headerMin.Width),
+			(l.itemMin.Height+separatorThickness)*float32(items)+headers-separatorThickness)
 	}
 
 	height := float32(0)
@@ -489,7 +575,7 @@ func (l *List) contentMinSize() fyne.Size {
 	}
 	height += float32(items-totalCustom) * templateHeight
 
-	size := fyne.NewSize(l.itemMin.Width, height+separatorThickness*float32(items-1))
+	size := fyne.NewSize(max(l.itemMin.Width, l.headerMin.Width), height+separatorThickness*float32(items-1)+headers)
 	l.minSizeCache = size
 	return size
 }
@@ -554,6 +640,90 @@ func (l *listLayout) calculateVisibleRowHeights(itemHeight float32, length int, 
 	return offY, minRow
 }
 
+// calculateVisibleGroupedRows fills l.visibleRows and l.visibleHeaders for a list that has groups.
+// The header of the group at the top of the list is always included, stuck at the scroll offset.
+func (l *listLayout) calculateVisibleGroupedRows(itemHeight float32, length int, starts []ListItemID, th fyne.Theme) {
+	l.visibleRows = l.visibleRows[:0]
+	l.visibleHeaders = l.visibleHeaders[:0]
+
+	viewHeight := l.list.scroller.Size().Height
+	if viewHeight <= 0 {
+		return
+	}
+
+	padding := th.Size(theme.SizeNamePadding)
+	headerHeight := l.list.headerMin.Height
+	paddedHeader := headerHeight + padding
+	top := l.list.offsetY
+	bottom := top + viewHeight
+
+	item, group, stuck, y := 0, 0, -1, float32(0)
+	if len(l.list.itemHeights) == 0 {
+		// with a standard item height we can skip directly to the first visible row
+		paddedItem := itemHeight + padding
+		headerY := func(g int) float32 {
+			return float32(starts[g])*paddedItem + float32(g)*paddedHeader
+		}
+		above := sort.Search(len(starts), func(g int) bool { return headerY(g) > top })
+		stuck = above - 1
+		if above == 0 {
+			item = int(top / paddedItem)
+		} else {
+			group = above - 1
+			item = starts[group]
+			if skip := int((top - headerY(group) - paddedHeader) / paddedItem); skip > 0 {
+				item += skip
+			}
+		}
+		if item > length {
+			item = length
+		}
+		before := groupsUpTo(starts, item-1) // the header for an item at a group start is still to come
+		if before > group {
+			group = before
+		}
+		y = float32(item)*paddedItem + float32(group)*paddedHeader
+	}
+
+	for y < bottom {
+		if group < len(starts) && starts[group] <= item {
+			if y <= top {
+				stuck = group
+			} else {
+				l.visibleHeaders = append(l.visibleHeaders, listRow{id: group, y: y, height: headerHeight})
+			}
+			y += paddedHeader
+			group++
+			continue
+		}
+		if item >= length {
+			break
+		}
+
+		height := itemHeight
+		if h, ok := l.list.itemHeights[item]; ok {
+			height = h
+		}
+		if y+height+padding > top {
+			l.visibleRows = append(l.visibleRows, listRow{id: item, y: y, height: height})
+		}
+		y += height + padding
+		item++
+	}
+
+	if stuck == -1 {
+		return
+	}
+	// stick the current header to the top, unless the next header is pushing it out of the way
+	stuckY := top
+	if len(l.visibleHeaders) > 0 && l.visibleHeaders[0].y-paddedHeader < stuckY {
+		stuckY = l.visibleHeaders[0].y - paddedHeader
+	}
+	l.visibleHeaders = append(l.visibleHeaders, listRow{})
+	copy(l.visibleHeaders[1:], l.visibleHeaders)
+	l.visibleHeaders[0] = listRow{id: stuck, y: stuckY, height: headerHeight}
+}
+
 // Declare conformity with WidgetRenderer interface.
 var _ fyne.WidgetRenderer = (*listRenderer)(nil)
 
@@ -576,15 +746,17 @@ func (l *listRenderer) Layout(size fyne.Size) {
 }
 
 func (l *listRenderer) MinSize() fyne.Size {
-	return internal.MaxSizes(l.scroller.MinSize(), l.list.itemMin)
+	return internal.MaxSizes(internal.MaxSizes(l.scroller.MinSize(), l.list.itemMin), l.list.headerMin)
 }
 
 func (l *listRenderer) Refresh() {
 	l.list.minSizeCache = fyne.Size{}
+	l.list.groupsLoaded = false
 	if f := l.list.CreateItem; f != nil {
 		item := createItemAndApplyThemeScope(f, l.list)
 		l.list.itemMin = item.MinSize()
 	}
+	l.list.updateHeaderMin()
 	l.Layout(l.list.Size())
 	l.scroller.Refresh()
 	layout, _ := l.layout.Layout.(*listLayout)
@@ -719,6 +891,12 @@ type listItemAndID struct {
 	id   ListItemID
 }
 
+// listRow describes where a visible item, or header, should appear in a grouped list.
+type listRow struct {
+	id        int
+	y, height float32
+}
+
 type listLayout struct {
 	list       *List
 	separators []fyne.CanvasObject
@@ -728,6 +906,10 @@ type listLayout struct {
 	visible           []listItemAndID
 	wasVisible        []listItemAndID
 	visibleRowHeights []float32
+
+	headers        groupHeaders
+	visibleRows    []listRow
+	visibleHeaders []listRow
 }
 
 func newListLayout(list *List) fyne.Layout {
@@ -819,24 +1001,32 @@ func (l *listLayout) updateList(newOnly bool) {
 	l.wasVisible = append(l.wasVisible, l.visible...)
 	l.visible = l.visible[:0]
 
-	offY, minRow := l.calculateVisibleRowHeights(l.list.itemMin.Height, length, th)
-	if len(l.visibleRowHeights) == 0 && length > 0 { // we can't show anything until we have some dimensions
-		return
+	starts := l.list.groups()
+	grouped := len(starts) > 0
+	offY, minRow := float32(0), 0
+	if grouped {
+		l.calculateVisibleGroupedRows(l.list.itemMin.Height, length, starts, th)
+		if l.list.scroller.Size().Height <= 0 { // we can't show anything until we have some dimensions
+			return
+		}
+	} else {
+		offY, minRow = l.calculateVisibleRowHeights(l.list.itemMin.Height, length, th)
+		if len(l.visibleRowHeights) == 0 && length > 0 { // we can't show anything until we have some dimensions
+			return
+		}
 	}
 
 	oldChildrenLen := len(l.children)
 	l.children = l.children[:0]
 
-	y := offY
-	for index, itemHeight := range l.visibleRowHeights {
-		row := index + minRow
+	place := func(row ListItemID, y, itemHeight float32) {
 		size := fyne.NewSize(width, itemHeight)
 
 		c, ok := l.searchVisible(l.wasVisible, row)
 		if !ok {
 			c = l.getItem()
 			if c == nil {
-				continue
+				return
 			}
 			c.Resize(size)
 		}
@@ -844,9 +1034,27 @@ func (l *listLayout) updateList(newOnly bool) {
 		c.Move(fyne.NewPos(0, y))
 		c.Resize(size)
 
-		y += itemHeight + separatorThickness
 		l.visible = append(l.visible, listItemAndID{id: row, item: c})
 		l.children = append(l.children, c)
+	}
+
+	l.headers.begin()
+	if grouped {
+		for _, row := range l.visibleRows {
+			place(row.id, row.y, row.height)
+		}
+		create := func() fyne.CanvasObject {
+			return createItemAndApplyThemeScope(l.list.CreateHeader, l.list)
+		}
+		for _, row := range l.visibleHeaders {
+			l.headers.place(row.id, fyne.NewPos(0, row.y), fyne.NewSize(width, row.height), create)
+		}
+	} else {
+		y := offY
+		for index, itemHeight := range l.visibleRowHeights {
+			place(index+minRow, y, itemHeight)
+			y += itemHeight + separatorThickness
+		}
 	}
 	l.nilOldSliceData(l.children, len(l.children), oldChildrenLen)
 
@@ -856,14 +1064,16 @@ func (l *listLayout) updateList(newOnly bool) {
 		}
 	}
 
-	l.updateSeparators()
+	l.updateSeparators(starts)
 
 	c, _ := l.list.scroller.Content.(*fyne.Container)
 	oldObjLen := len(c.Objects)
 	c.Objects = c.Objects[:0]
 	c.Objects = append(c.Objects, l.children...)
 	c.Objects = append(c.Objects, l.separators...)
+	c.Objects = l.headers.appendObjects(c.Objects)
 	l.nilOldSliceData(c.Objects, len(c.Objects), oldObjLen)
+	l.headers.finish(newOnly, l.list.UpdateHeader)
 
 	if newOnly {
 		for _, vis := range l.visible {
@@ -886,7 +1096,7 @@ func (l *listLayout) updateList(newOnly bool) {
 	l.wasVisible = l.wasVisible[:0]
 }
 
-func (l *listLayout) updateSeparators() {
+func (l *listLayout) updateSeparators(starts []ListItemID) {
 	if l.list.HideSeparators {
 		l.separators = nil
 		return
@@ -916,6 +1126,10 @@ func (l *listLayout) updateSeparators() {
 		}
 		l.separators[i].Move(fyne.NewPos(0, child.Position().Y-dividerOff))
 		l.separators[i].Resize(fyne.NewSize(l.list.Size().Width, separatorThickness))
+		if isGroupStart(starts, l.visible[i].id) {
+			l.separators[i].Hide() // the row above is a header
+			continue
+		}
 		l.separators[i].Show()
 	}
 }
