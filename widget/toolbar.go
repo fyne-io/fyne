@@ -151,6 +151,7 @@ func (r *toolbarRenderer) Layout(size fyne.Size) {
 
 func (r *toolbarRenderer) Refresh() {
 	r.resetObjects()
+	r.Layout(r.toolbar.Size())
 	canvas.Refresh(r.toolbar)
 }
 
