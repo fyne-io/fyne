@@ -46,8 +46,8 @@ func isGroupStart(starts []int, id int) bool {
 // groupSection returns the range of items that follow `section` headers.
 // Section 0 is the items before any group, section n holds the items of group n-1.
 func groupSection(starts []int, length, section int) (start, end int) {
-	if section > 0 {
-		start = starts[section-1]
+	if group := section - 1; group >= 0 && group < len(starts) {
+		start = starts[group]
 	}
 	end = length
 	if section < len(starts) {
@@ -88,16 +88,16 @@ func (h *groupHeader) CreateRenderer() fyne.WidgetRenderer {
 	return &groupHeaderRenderer{widget.NewBaseRenderer([]fyne.CanvasObject{h.background, h.tint, h.child}), h}
 }
 
-func (h *groupHeader) MouseIn(*desktop.MouseEvent) {
+func (*groupHeader) MouseIn(*desktop.MouseEvent) {
 }
 
-func (h *groupHeader) MouseMoved(*desktop.MouseEvent) {
+func (*groupHeader) MouseMoved(*desktop.MouseEvent) {
 }
 
-func (h *groupHeader) MouseOut() {
+func (*groupHeader) MouseOut() {
 }
 
-func (h *groupHeader) Tapped(*fyne.PointEvent) {
+func (*groupHeader) Tapped(*fyne.PointEvent) {
 }
 
 type groupHeaderRenderer struct {
