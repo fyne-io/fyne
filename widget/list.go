@@ -428,6 +428,28 @@ func (l *List) ScrollTo(id ListItemID) {
 	l.Refresh()
 }
 
+// ScrollToGroup scrolls so that the header of the specified group, and the items following it, are at the top of the list.
+//
+// Since: 2.9
+func (l *List) ScrollToGroup(group ListGroupID) {
+	starts := l.groups()
+	if l.scroller == nil || group < 0 || group >= len(starts) {
+		return
+	}
+
+	padding := l.Theme().Size(theme.SizeNamePadding)
+	y := l.itemOffset(starts[group], padding) + float32(group)*(l.headerMin.Height+padding)
+	if bottom := l.contentMinSize().Height - l.scroller.Size().Height; y > bottom {
+		y = bottom
+	}
+	if y < 0 {
+		y = 0
+	}
+	l.scroller.Offset.Y = y
+	l.offsetUpdated(l.scroller.Offset)
+	l.Refresh()
+}
+
 // ScrollToBottom scrolls to the end of the list
 //
 // Since: 2.1

@@ -201,6 +201,33 @@ func TestList_Group_ItemHeights(t *testing.T) {
 	assert.Equal(t, second+header+10*item, listItemPositions(list)[13])
 }
 
+func TestList_Group_ScrollTo(t *testing.T) {
+	list, _, _ := createGroupedList(t, 100, []int{0, 3, 50})
+	pad := theme.Padding()
+	item := groupTestItemHeight + pad
+	header := groupTestHeaderHeight + pad
+
+	list.ScrollToGroup(2)
+	third := 2*header + 50*item
+	assert.Equal(t, third, list.GetScrollOffset())
+	assert.Equal(t, map[int]float32{2: third}, listHeaderPositions(list))
+
+	// scrolling up to an item should leave it visible below the stuck header
+	list.ScrollTo(20)
+	assert.Equal(t, header+20*item, list.GetScrollOffset())
+	assert.Equal(t, list.GetScrollOffset()+header, listItemPositions(list)[20])
+
+	// scrolling down should line the item up with the bottom
+	list.ScrollTo(80)
+	assert.Equal(t, 3*header+81*item-pad-200, list.GetScrollOffset())
+
+	list.ScrollToGroup(0)
+	assert.Equal(t, float32(0), list.GetScrollOffset())
+
+	list.ScrollToGroup(7) // does not exist
+	assert.Equal(t, float32(0), list.GetScrollOffset())
+}
+
 func TestList_Group_Refresh(t *testing.T) {
 	starts := []int{0, 3}
 	list, updated, _ := createGroupedList(t, 100, starts)
@@ -336,6 +363,24 @@ func TestGridWrap_Group_Sticky(t *testing.T) {
 	assert.NotContains(t, items, 7)
 
 	assert.Equal(t, map[int]int{0: 1, 1: 1}, updated)
+}
+
+func TestGridWrap_Group_ScrollTo(t *testing.T) {
+	grid, _ := createGroupedGridWrap(t, 100, []int{2, 7})
+	pad := theme.Padding()
+	item := groupTestItemHeight + pad
+	header := groupTestHeaderHeight + pad
+
+	grid.ScrollToGroup(1)
+	assert.Equal(t, 3*item+header, grid.GetScrollOffset())
+
+	grid.ScrollToBottom()
+	grid.ScrollTo(37)
+	assert.Equal(t, header+13*item, grid.GetScrollOffset())
+	assert.Equal(t, grid.GetScrollOffset()+header, gridItemPositions(grid)[37].Y)
+
+	grid.ScrollToGroup(0)
+	assert.Equal(t, item, grid.GetScrollOffset())
 }
 
 func TestGridWrap_Group_Resize(t *testing.T) {
