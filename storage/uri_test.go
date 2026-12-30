@@ -477,6 +477,50 @@ func TestWriteAndDelete(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestReadSeeker_NotSupported(t *testing.T) {
+	// the in-memory repository does not implement SeekableRepository
+	m := intRepo.NewInMemoryRepository("uritest")
+	repository.Register("uritest", m)
+	m.Data["/foo"] = []byte{1, 2, 3}
+
+	foo, _ := storage.ParseURI("uritest:///foo")
+	r, err := storage.ReadSeeker(foo)
+	assert.ErrorIs(t, err, repository.ErrOperationNotSupported)
+	assert.True(t, r == nil, "expected a nil interface, got %#v", r)
+
+	// the data should still be available through a regular reader
+	reader, err := storage.Reader(foo)
+	assert.NoError(t, err)
+	data, err := io.ReadAll(reader)
+	assert.NoError(t, err)
+	assert.Equal(t, []byte{1, 2, 3}, data)
+	reader.Close()
+}
+
+type unseekableRepository struct {
+	*intRepo.InMemoryRepository
+}
+
+func (unseekableRepository) ReadSeeker(fyne.URI) (fyne.URIReadSeekCloser, error) {
+	return nil, repository.ErrOperationNotSupported
+}
+
+func TestReadSeeker_RepositoryError(t *testing.T) {
+	repository.Register("seektest", unseekableRepository{intRepo.NewInMemoryRepository("seektest")})
+
+	foo, _ := storage.ParseURI("seektest:///foo")
+	r, err := storage.ReadSeeker(foo)
+	assert.ErrorIs(t, err, repository.ErrOperationNotSupported)
+	assert.True(t, r == nil, "expected a nil interface, got %#v", r)
+}
+
+func TestReadSeeker_UnknownScheme(t *testing.T) {
+	foo, _ := storage.ParseURI("noseekrepo:///foo")
+	r, err := storage.ReadSeeker(foo)
+	assert.Error(t, err)
+	assert.Nil(t, r)
+}
+
 func TestCanWrite(t *testing.T) {
 	// set up our repository - it's OK if we already registered it
 	m := intRepo.NewInMemoryRepository("uritest")

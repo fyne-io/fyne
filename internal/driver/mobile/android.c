@@ -2,11 +2,13 @@
 
 #include <android/log.h>
 #include <dirent.h>
+#include <fcntl.h>
 #include <jni.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #define LOG_FATAL(...) __android_log_print(ANDROID_LOG_FATAL, "Fyne", __VA_ARGS__)
 
@@ -117,6 +119,18 @@ void setClipboardContent(uintptr_t java_vm, uintptr_t jni_env, uintptr_t ctx, ch
 
 // file handling
 
+#define FD_PERMISSION_DENIED -2
+
+static void closeParcelFileDescriptor(JNIEnv *env, jobject pfd) {
+	jclass pfdClass = (*env)->GetObjectClass(env, pfd);
+	jmethodID closeMethod = find_method(env, pfdClass, "close", "()V");
+	if (closeMethod != 0) {
+		(*env)->CallVoidMethod(env, pfd, closeMethod);
+	}
+	(*env)->ExceptionClear(env);
+	(*env)->DeleteLocalRef(env, pfdClass);
+}
+
 jobject getContentResolver(uintptr_t jni_env, uintptr_t ctx) {
 	JNIEnv *env = (JNIEnv*)jni_env;
 	jclass ctxClass = (*env)->GetObjectClass(env, (jobject)ctx);
@@ -142,6 +156,96 @@ void* openStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr) {
 	}
 
 	return (*env)->NewGlobalRef(env, stream);
+}
+
+static jobject openParcelFileDescriptor(JNIEnv *env, uintptr_t ctx, char* uriCstr, int* fd) {
+	jobject resolver = getContentResolver((uintptr_t)env, ctx);
+	if ((*env)->ExceptionCheck(env) || resolver == NULL) {
+		(*env)->ExceptionClear(env);
+		return NULL;
+	}
+	jobject uri = parseURI((uintptr_t)env, ctx, uriCstr);
+	if ((*env)->ExceptionCheck(env) || uri == NULL) {
+		(*env)->ExceptionClear(env);
+		return NULL;
+	}
+	jstring mode = (*env)->NewStringUTF(env, "r");
+	if (mode == NULL) {
+		(*env)->ExceptionClear(env);
+		return NULL;
+	}
+
+	jclass resolverClass = (*env)->GetObjectClass(env, resolver);
+	jmethodID openFd = find_method(env, resolverClass, "openFileDescriptor", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;");
+	if (openFd == 0) {
+		return NULL;
+	}
+
+	jobject pfd = (*env)->CallObjectMethod(env, resolver, openFd, uri, mode);
+	jthrowable loadErr = (*env)->ExceptionOccurred(env);
+	if (loadErr != NULL) {
+		(*env)->ExceptionClear(env);
+		jclass securityErr = find_class(env, "java/lang/SecurityException");
+		if (securityErr != NULL && (*env)->IsInstanceOf(env, loadErr, securityErr)) {
+			*fd = FD_PERMISSION_DENIED;
+		}
+		return NULL;
+	}
+	if (pfd == NULL) {
+		return NULL;
+	}
+
+	// The ParcelFileDescriptor keeps ownership of its descriptor so that providers
+	// which watch for it closing are only told once we are done reading.
+	// We read from a duplicate, which has its own lifetime in Go.
+	jclass pfdClass = (*env)->GetObjectClass(env, pfd);
+	jmethodID getFd = find_method(env, pfdClass, "getFd", "()I");
+	jint rawFd = getFd == 0 ? -1 : (*env)->CallIntMethod(env, pfd, getFd);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		rawFd = -1;
+	}
+	if (rawFd >= 0) {
+		*fd = fcntl(rawFd, F_DUPFD_CLOEXEC, 0);
+	}
+	if (*fd < 0) {
+		*fd = -1;
+		closeParcelFileDescriptor(env, pfd);
+		return NULL;
+	}
+
+	jobject ref = (*env)->NewGlobalRef(env, pfd);
+	if (ref == NULL) {
+		(*env)->ExceptionClear(env);
+		close(*fd);
+		*fd = -1;
+		closeParcelFileDescriptor(env, pfd);
+	}
+	return ref;
+}
+
+// openFileDescriptor opens the URI for reading through the content resolver.
+// On success it returns a reference to the ParcelFileDescriptor, which must be
+// released with closeFileDescriptor, and sets fd to a duplicate descriptor
+// owned by the caller. On failure it returns NULL and sets fd to -1, or to
+// FD_PERMISSION_DENIED if access to the URI was not allowed.
+void* openFileDescriptor(uintptr_t jni_env, uintptr_t ctx, char* uriCstr, int* fd) {
+	JNIEnv *env = (JNIEnv*)jni_env;
+	*fd = -1;
+	if ((*env)->PushLocalFrame(env, 16) < 0) {
+		(*env)->ExceptionClear(env);
+		return NULL;
+	}
+
+	jobject pfd = openParcelFileDescriptor(env, ctx, uriCstr, fd);
+	(*env)->PopLocalFrame(env, NULL);
+	return pfd;
+}
+
+void closeFileDescriptor(uintptr_t jni_env, uintptr_t ctx, void* pfd) {
+	JNIEnv *env = (JNIEnv*)jni_env;
+	closeParcelFileDescriptor(env, (jobject)pfd);
+	(*env)->DeleteGlobalRef(env, (jobject)pfd);
 }
 
 void* saveStream(uintptr_t jni_env, uintptr_t ctx, char* uriCstr, bool truncate) {
