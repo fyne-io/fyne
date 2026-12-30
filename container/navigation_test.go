@@ -240,3 +240,39 @@ func TestNavigation_PushBeforeRenderer(t *testing.T) {
 	assert.False(t, r.back.Hidden)
 	assert.False(t, root.Visible())
 }
+
+func TestNavigation_DisableForward(t *testing.T) {
+	root := widget.NewLabel("root")
+	nav := NewNavigationWithTitle(root, "Title")
+	nav.DisableForward = true
+
+	tr := test.TempWidgetRenderer(t, nav)
+	r := tr.(*navigatorRenderer)
+
+	a := widget.NewLabel("a")
+	nav.PushWithTitle(a, "A")
+	assert.True(t, r.forward.Hidden)
+	assert.False(t, r.back.Hidden)
+
+	// going back would normally reveal the forward button
+	assert.Equal(t, a, nav.Back())
+	assert.True(t, r.forward.Hidden)
+	assert.True(t, r.back.Hidden)
+
+	// only the button is removed, the stack can still be moved forward in code
+	assert.Equal(t, a, nav.Forward())
+	assert.Equal(t, "A", r.title.Text)
+	assert.True(t, a.Visible())
+	assert.True(t, r.forward.Hidden)
+
+	// turning it off again shows the button when there is somewhere to go
+	nav.Back()
+	nav.DisableForward = false
+	nav.Refresh()
+	assert.False(t, r.forward.Hidden)
+
+	// and turning it on hides a button that was already showing
+	nav.DisableForward = true
+	nav.Refresh()
+	assert.True(t, r.forward.Hidden)
+}

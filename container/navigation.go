@@ -19,6 +19,12 @@ type Navigation struct {
 	OnBack    func() `json:"-"`
 	OnForward func() `json:"-"`
 
+	// DisableForward being set to true will stop the forward arrow from appearing
+	// when more items exist in the stack.
+	//
+	// Since: 2.9
+	DisableForward bool
+
 	level  int
 	stack  fyne.Container
 	titles []string
@@ -216,7 +222,7 @@ func (r *navigatorRenderer) Refresh() {
 		r.back.Show()
 	}
 
-	if r.nav.level == len(r.nav.stack.Objects) {
+	if r.nav.DisableForward || r.nav.level == len(r.nav.stack.Objects) {
 		r.forward.Hide()
 	} else {
 		r.forward.Show()
