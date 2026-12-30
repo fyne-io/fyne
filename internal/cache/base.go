@@ -86,6 +86,7 @@ func CleanCanvas(canvas fyne.Canvas) {
 
 		wid, ok := obj.(fyne.Widget)
 		if !ok {
+			overrides.Delete(obj) // Object is not part of a widget renderer
 			return true
 		}
 		rinfo, ok := renderers.LoadAndDelete(wid)
@@ -111,6 +112,10 @@ func destroyExpiredCanvases(now time.Time) {
 		if cinfo.isExpired(now) {
 			cinfo.replaced.Store(true)
 			canvases.Delete(obj)
+			// Destroy canvas objects without a renderer (non-widgets)
+			if _, ok := obj.(fyne.Widget); !ok {
+				overrides.Delete(obj)
+			}
 		}
 		return true
 	})
