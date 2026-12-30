@@ -37,3 +37,7 @@ func (w *window) doApplyFullScreen(monitor *monitor, full bool) {
 		w.viewport.SetMonitor(nil, w.xpos, w.ypos, w.width, w.height, 0)
 	}
 }
+
+func (*gLDriver) watchSystemWake() {
+	// no-op, only macOS needs its OpenGL contexts updated after sleep
+}
