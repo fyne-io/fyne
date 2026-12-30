@@ -15,12 +15,12 @@ import (
 )
 
 func Test_DefaultTheme_AllColorsDefined(t *testing.T) {
-	test.AssertAllColorNamesDefined(t, theme.DefaultTheme(), "default")
+	test.AssertAllColorNamesDefined(t, theme.BuiltinTheme(), "default")
 }
 
 func Test_DefaultTheme_PrimaryForegroundColor(t *testing.T) {
 	darkColor := color.NRGBA{R: 0x17, G: 0x17, B: 0x18, A: 0xff}
-	defaultTheme := theme.DefaultTheme()
+	defaultTheme := theme.BuiltinTheme()
 	extraColorName := "some unexpected other color name where primary defaults to blue"
 	lightColor := color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 
@@ -56,12 +56,12 @@ func Test_DefaultTheme_PrimaryForegroundColor(t *testing.T) {
 
 func Test_DefaultTheme_ShadowColor(t *testing.T) {
 	t.Run("light", func(t *testing.T) {
-		_, _, _, a := theme.DefaultTheme().Color(theme.ColorNameShadow, theme.VariantLight).RGBA()
+		_, _, _, a := theme.BuiltinTheme().Color(theme.ColorNameShadow, theme.VariantLight).RGBA()
 		assert.NotEqual(t, 255, a, "should not be transparent")
 	})
 
 	t.Run("dark", func(t *testing.T) {
-		_, _, _, a := theme.DefaultTheme().Color(theme.ColorNameShadow, theme.VariantDark).RGBA()
+		_, _, _, a := theme.BuiltinTheme().Color(theme.ColorNameShadow, theme.VariantDark).RGBA()
 		assert.NotEqual(t, 255, a, "should not be transparent")
 	})
 }
