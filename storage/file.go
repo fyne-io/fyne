@@ -1,4 +1,9 @@
-// Package storage provides storage access and management functionality.
+// Package storage provides access to files and other resources by URI.
+//
+// For files in your application's sandbox, use [fyne.App.Storage].
+// With a unique application ID, you can use [fyne.Storage.Create] and
+// [fyne.Storage.Open] with a file name such as "notes.txt" without
+// looking up a platform-specific directory.
 package storage
 
 import (
