@@ -379,6 +379,42 @@ func TestTree_Refresh(t *testing.T) {
 	test.AssertImageMatches(t, "tree/refresh_replaced.png", window.Canvas().Capture())
 }
 
+func TestTree_RefreshAfterReparenting(t *testing.T) {
+	test.NewTempApp(t)
+	data := map[string][]string{
+		"":       {"parent", "leaf"},
+		"parent": {"sibling", "branch"},
+		"branch": {"nested"},
+	}
+	tree := widget.NewTreeWithStrings(data)
+	nodes := make(map[string]fyne.CanvasObject)
+	update := tree.UpdateNode
+	tree.UpdateNode = func(id widget.TreeNodeID, branch bool, node fyne.CanvasObject) {
+		update(id, branch, node)
+		nodes[id] = node
+	}
+	tree.OpenAllBranches()
+	window := test.NewWindow(tree)
+	defer window.Close()
+	window.Resize(fyne.NewSize(300, 300))
+	tree.Refresh()
+
+	rootX := nodes["parent"].Position().X
+	childX := nodes["sibling"].Position().X
+	assert.Greater(t, childX, rootX)
+	assert.Equal(t, rootX, nodes["leaf"].Position().X)
+	assert.Equal(t, childX, nodes["branch"].Position().X)
+
+	// Move the branch up and the leaf down, keeping all node IDs visible.
+	data[""] = []string{"parent", "branch"}
+	data["parent"] = []string{"sibling", "leaf"}
+	tree.Refresh()
+
+	assert.Equal(t, rootX, nodes["branch"].Position().X)
+	assert.Equal(t, childX, nodes["nested"].Position().X)
+	assert.Equal(t, childX, nodes["leaf"].Position().X)
+}
+
 func TestTree_FocusItem(t *testing.T) {
 	test.NewTempApp(t)
 

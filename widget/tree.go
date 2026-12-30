@@ -753,6 +753,8 @@ func (r *treeContentRenderer) Layout(size fyne.Size) {
 					if f := r.treeContent.tree.UpdateNode; f != nil {
 						f(uid, true, b.Content())
 					}
+				}
+				if !ok || b.depth != depth {
 					b.update(uid, depth)
 				}
 				branches[uid] = b
@@ -765,6 +767,8 @@ func (r *treeContentRenderer) Layout(size fyne.Size) {
 					if f := r.treeContent.tree.UpdateNode; f != nil {
 						f(uid, false, l.Content())
 					}
+				}
+				if !ok || l.depth != depth {
 					l.update(uid, depth)
 				}
 				leaves[uid] = l
