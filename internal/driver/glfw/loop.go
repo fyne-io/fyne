@@ -128,6 +128,7 @@ func (d *gLDriver) runGL() (quitEarly bool) {
 	}
 
 	d.init()
+	d.watchSystemWake()
 	if d.trayStart != nil {
 		d.trayStart()
 	}
