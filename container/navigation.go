@@ -176,8 +176,8 @@ func (nav *Navigation) CreateRenderer() fyne.WidgetRenderer {
 			OnTapped: nav.OnForward,
 		},
 	}
-	r.back.Disable()
-	r.forward.Disable()
+	r.back.Hide()
+	r.forward.Hide()
 
 	nav.setup()
 
@@ -211,15 +211,15 @@ func (r *navigatorRenderer) Objects() []fyne.CanvasObject {
 
 func (r *navigatorRenderer) Refresh() {
 	if r.nav.level < 1 || r.nav.level == 1 && r.nav.Root != nil {
-		r.back.Disable()
+		r.back.Hide()
 	} else {
-		r.back.Enable()
+		r.back.Show()
 	}
 
 	if r.nav.level == len(r.nav.stack.Objects) {
-		r.forward.Disable()
+		r.forward.Hide()
 	} else {
-		r.forward.Enable()
+		r.forward.Show()
 	}
 
 	if r.nav.level-1 >= 0 && r.nav.level-1 < len(r.nav.titles) {

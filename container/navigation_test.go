@@ -16,7 +16,7 @@ func TestNavigation_RootWithTitle(t *testing.T) {
 	tr := test.TempWidgetRenderer(t, nav)
 	r := tr.(*navigatorRenderer)
 
-	assert.Equal(t, true, r.back.Disabled())
+	assert.Equal(t, true, r.back.Hidden)
 	assert.Equal(t, 1, len(nav.stack.Objects))
 	assert.Equal(t, 1, len(nav.titles))
 
@@ -53,7 +53,7 @@ func TestNavigation_EmptyPushWithTitle(t *testing.T) {
 	tr := test.TempWidgetRenderer(t, nav)
 	r := tr.(*navigatorRenderer)
 
-	assert.Equal(t, true, r.back.Disabled())
+	assert.Equal(t, true, r.back.Hidden)
 	assert.Equal(t, 0, len(nav.stack.Objects))
 	assert.Equal(t, 0, len(nav.titles))
 	assert.Equal(t, 0, nav.level)
@@ -62,13 +62,13 @@ func TestNavigation_EmptyPushWithTitle(t *testing.T) {
 	assert.Equal(t, 1, len(nav.stack.Objects))
 	assert.Equal(t, 1, nav.level)
 	assert.Equal(t, "A", r.title.Text)
-	assert.Equal(t, false, r.back.Disabled())
+	assert.Equal(t, false, r.back.Hidden)
 
 	nav.PushWithTitle(b, "B")
 	assert.Equal(t, 2, len(nav.stack.Objects))
 	assert.Equal(t, 2, nav.level)
 	assert.Equal(t, "B", r.title.Text)
-	assert.Equal(t, false, r.back.Disabled())
+	assert.Equal(t, false, r.back.Hidden)
 
 	assert.Equal(t, b, nav.Back())
 	assert.Equal(t, 1, nav.level)
@@ -79,7 +79,7 @@ func TestNavigation_EmptyPushWithTitle(t *testing.T) {
 	assert.Equal(t, 3, len(nav.stack.Objects))
 	assert.Equal(t, 3, nav.level)
 	assert.Equal(t, "C", r.title.Text)
-	assert.Equal(t, false, r.back.Disabled())
+	assert.Equal(t, false, r.back.Hidden)
 
 	assert.Equal(t, 3, len(nav.titles))
 
@@ -87,28 +87,28 @@ func TestNavigation_EmptyPushWithTitle(t *testing.T) {
 	assert.Equal(t, 3, len(nav.stack.Objects))
 	assert.Equal(t, 2, nav.level)
 	assert.Equal(t, "B", r.title.Text)
-	assert.Equal(t, false, r.back.Disabled())
+	assert.Equal(t, false, r.back.Hidden)
 
 	assert.Equal(t, b, nav.Back())
 	assert.Equal(t, "A", r.title.Text)
 	assert.Equal(t, 3, len(nav.stack.Objects))
 	assert.Equal(t, 3, len(nav.titles))
 	assert.Equal(t, 1, nav.level)
-	assert.Equal(t, false, r.back.Disabled())
+	assert.Equal(t, false, r.back.Hidden)
 
 	assert.Equal(t, a, nav.Back())
 	assert.Equal(t, "Title", r.title.Text)
 	assert.Equal(t, 3, len(nav.stack.Objects))
 	assert.Equal(t, 3, len(nav.titles))
 	assert.Equal(t, 0, nav.level)
-	assert.Equal(t, true, r.back.Disabled())
+	assert.Equal(t, true, r.back.Hidden)
 
 	assert.Nil(t, nav.Back())
 	assert.Equal(t, "Title", r.title.Text)
 	assert.Equal(t, 3, len(nav.stack.Objects))
 	assert.Equal(t, 3, len(nav.titles))
 	assert.Equal(t, 0, nav.level)
-	assert.Equal(t, true, r.back.Disabled())
+	assert.Equal(t, true, r.back.Hidden)
 }
 
 func TestNavigation_Empty(t *testing.T) {
@@ -116,7 +116,7 @@ func TestNavigation_Empty(t *testing.T) {
 	tr := test.TempWidgetRenderer(t, nav)
 	r := tr.(*navigatorRenderer)
 
-	assert.Equal(t, true, r.back.Disabled())
+	assert.Equal(t, true, r.back.Hidden)
 	assert.Equal(t, 0, len(nav.stack.Objects))
 	assert.Equal(t, 0, len(nav.titles))
 
@@ -215,7 +215,7 @@ func TestNavigation_RendererRecreated(t *testing.T) {
 	assert.Equal(t, 2, len(nav.stack.Objects))
 	assert.Equal(t, 2, nav.level)
 	assert.Equal(t, "A", r.title.Text)
-	assert.False(t, r.back.Disabled())
+	assert.False(t, r.back.Hidden)
 	assert.True(t, a.Visible())
 	assert.False(t, root.Visible())
 
@@ -237,6 +237,6 @@ func TestNavigation_PushBeforeRenderer(t *testing.T) {
 	assert.Equal(t, 2, len(nav.stack.Objects))
 	assert.Equal(t, 2, nav.level)
 	assert.Equal(t, "A", r.title.Text)
-	assert.False(t, r.back.Disabled())
+	assert.False(t, r.back.Hidden)
 	assert.False(t, root.Visible())
 }
