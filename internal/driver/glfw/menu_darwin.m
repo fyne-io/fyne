@@ -51,7 +51,8 @@ void assignDarwinSubmenu(const void* i, const void* m) {
 
 void completeDarwinMenu(const void* m, bool prepend) {
     NSMenu* main = nativeMainMenu();
-    NSMenuItem* top = [[NSMenuItem alloc] initWithTitle:@"" action:nil keyEquivalent:@""];
+    NSMenu* menu = (NSMenu*)m;
+    NSMenuItem* top = [[NSMenuItem alloc] initWithTitle:[menu title] action:nil keyEquivalent:@""];
     [top setTag:menuTagMin];
     if (prepend) {
         [main insertItem:top atIndex:1];
