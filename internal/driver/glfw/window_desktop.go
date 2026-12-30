@@ -71,12 +71,17 @@ func initCursors() {
 var _ fyne.Window = (*window)(nil)
 
 type window struct {
-	viewport  *glfw.Window
-	frame     presentGate
-	created   bool
-	decorate  bool
-	closing   bool
-	fixedSize bool
+	viewport *glfw.Window
+	frame    presentGate
+
+	// pendingResize keeps the latest size sent by the compositor; it is
+	// applied once per frame instead of once per configure event.
+	pendingResize    fyne.Size
+	hasPendingResize bool
+	created          bool
+	decorate         bool
+	closing          bool
+	fixedSize        bool
 
 	cursor       desktop.Cursor
 	customCursor *glfw.Cursor
@@ -407,7 +412,103 @@ func (w *window) movedWithState(iconified, x, y int) {
 }
 
 func (w *window) resized(_ *glfw.Window, width, height int) {
-	w.processResized(width, height)
+	w.handleResizeEvent(width, height)
+}
+
+// handleResizeEvent applies the resize right away on macOS, where the live
+// resize loop blocks glfw.PollEvents until the drag ends and a deferred resize
+// would keep the old frame stretched for the whole drag. Windows also blocks
+// in PollEvents but repaints from the refresh callback, so it coalesces events
+// through queueResize like Wayland.
+func (w *window) handleResizeEvent(width, height int) {
+	if runtime.GOOS == "darwin" {
+		w.processResized(width, height)
+		return
+	}
+	w.queueResize(width, height)
+}
+
+// queueResize stores the latest window size. Compositors send many configure
+// events during an interactive resize and applying each of them costs a full
+// layout, which makes the window stutter: only the last size matters.
+func (w *window) queueResize(width, height int) {
+	canvasSize := w.computeCanvasSize(width, height)
+	if !w.fullScreen {
+		w.width = scale.ToScreenCoordinate(w.canvas, canvasSize.Width)
+		w.height = scale.ToScreenCoordinate(w.canvas, canvasSize.Height)
+	}
+
+	if !w.visible {
+		w.canvas.Resize(canvasSize)
+		return
+	}
+	if w.fixedSize {
+		w.canvas.Resize(canvasSize)
+		w.fitContent()
+		return
+	}
+
+	w.pendingResize = canvasSize
+	w.hasPendingResize = true
+}
+
+// takePendingResize returns the size queued by queueResize, if any, and clears
+// the pending flag so that a size is only applied once per frame.
+func (w *window) takePendingResize() (fyne.Size, bool) {
+	if !w.hasPendingResize {
+		return fyne.Size{}, false
+	}
+
+	size := w.pendingResize
+	w.hasPendingResize = false
+	return size, true
+}
+
+// clearPendingResize discards a queued resize that an immediate resize has
+// already superseded.
+func (w *window) clearPendingResize() {
+	w.hasPendingResize = false
+}
+
+// drawPendingFrame applies the latest queued resize and repaints the window
+// right away. On Windows, glfw.PollEvents blocks inside the platform live
+// resize loop, so the render loop cannot run until the drag ends; GLFW calls
+// the window refresh callback during that loop instead.
+func (w *window) drawPendingFrame() {
+	if w.isClosing() || !w.visible {
+		return
+	}
+
+	resized := false
+	if size, ok := w.takePendingResize(); ok {
+		w.RunWithContext(func() {
+			w.platformResize(size)
+		})
+		resized = true
+	}
+
+	w.driver.animation.TickAnimations()
+	if !decideRepaint(w.visible, w.frame.ready(), w.canvas.CheckDirtyAndClear) {
+		return
+	}
+	w.RunWithContext(func() {
+		w.driver.repaintWindow(w)
+	})
+	if resized && runtime.GOOS == goos.Windows {
+		// Windows may keep the newly exposed area transparent until the
+		// resized framebuffer has been presented twice.
+		w.RunWithContext(func() {
+			w.driver.repaintWindow(w)
+		})
+	}
+	w.updateAccessibility()
+}
+
+func (w *window) processRefresh() {
+	refreshWindow(w)
+	if runtime.GOOS == goos.Windows {
+		w.drawPendingFrame()
+	}
 }
 
 func (w *window) scaled(_ *glfw.Window, x, _ float32) {
@@ -885,7 +986,7 @@ func (w *window) create() {
 		w.canvas.SetPainter(gl.NewPainter(w.canvas, w))
 		w.canvas.Painter().Init()
 
-		if build.IsWayland {
+		if build.IsWayland || runtime.GOOS == goos.Windows {
 			glfw.SwapInterval(0)
 		}
 	})
