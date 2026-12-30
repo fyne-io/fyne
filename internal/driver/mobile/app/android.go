@@ -614,6 +614,7 @@ func processEvent(env *C.JNIEnv, e *C.AInputEvent) bool {
 			theApp.events.In() <- touch.Event{
 				X:        float32(C.AMotionEvent_getX(e, i)),
 				Y:        float32(C.AMotionEvent_getY(e, i)),
+				Time:     time.Unix(0, int64(C.AMotionEvent_getEventTime(e))),
 				Sequence: touch.Sequence(C.AMotionEvent_getPointerId(e, i)),
 				Type:     t,
 			}

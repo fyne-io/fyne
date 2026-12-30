@@ -14,12 +14,17 @@ package touch // import "fyne.io/fyne/v2/internal/driver/mobile/event/touch"
 
 import (
 	"fmt"
+	"time"
 )
 
 // Event is a touch event.
 type Event struct {
 	// X and Y are the touch location, in pixels.
 	X, Y float32
+
+	// Time is the platform event timestamp. A zero value falls back to
+	// time.Now in the mobile driver.
+	Time time.Time
 
 	// Sequence is the sequence number. The same number is shared by all events
 	// in a sequence. A sequence begins with a single TypeBegin, is followed by
