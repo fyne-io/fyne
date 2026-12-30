@@ -121,7 +121,11 @@ func (s *Slider) Tapped(e *fyne.PointEvent) {
 
 func (s *Slider) positionChanged(lastValue, currentValue float64) {
 	if s.almostEqual(lastValue, currentValue) {
-		return
+		// A short final step still counts unless the difference is just rounding.
+		atEndpoint := currentValue == s.Min || currentValue == s.Max
+		if !atEndpoint || math.Nextafter(lastValue, currentValue) == currentValue {
+			return
+		}
 	}
 
 	s.Refresh()
@@ -367,13 +371,8 @@ func (s *Slider) CreateRenderer() fyne.WidgetRenderer {
 }
 
 func (s *Slider) almostEqual(a, b float64) bool {
-	withinHalfStep := math.Abs(a-b) <= s.Step/2
-	if a == s.Min || a == s.Max || b == s.Min || b == s.Max {
-		// An endpoint can be less than half a step away. Only ignore
-		// rounding to the adjacent floating-point value here.
-		return withinHalfStep && math.Nextafter(a, b) == b
-	}
-	return withinHalfStep
+	delta := math.Abs(a - b)
+	return delta <= s.Step/2
 }
 
 func (s *Slider) updateFromData(data binding.DataItem) {
