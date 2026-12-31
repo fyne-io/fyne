@@ -1,6 +1,6 @@
 module fyne.io/fyne/v2
 
-go 1.22.0
+go 1.23.0
 
 require (
 	fyne.io/systray v1.12.3
