@@ -1,29 +1,8 @@
 // Package build contains information about they type of build currently running.
 package build
 
-import (
-	"sync"
-
-	"fyne.io/fyne/v2"
-)
-
-var (
-	migrateCheck sync.Once
-
-	migratedFyneDo bool
-)
-
+// MigratedToFyneDo reports whether the app uses the fyne.Do threading model.
+// This is always true unless the app was built with the temporary legacy_fynedo tag.
 func MigratedToFyneDo() bool {
-	if DisableThreadChecks {
-		return true
-	}
-
-	migrateCheck.Do(func() {
-		v, ok := fyne.CurrentApp().Metadata().Migrations["fyneDo"]
-		if ok {
-			migratedFyneDo = v
-		}
-	})
-
-	return migratedFyneDo
+	return DisableThreadChecks
 }

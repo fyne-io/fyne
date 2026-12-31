@@ -70,6 +70,9 @@ func TestDarwinMenu(t *testing.T) {
 	// The custom “Preferences” menu should be moved to the system app menu completely.
 	// -> only three custom menus
 	assert.Equal(t, 5, testNSMenuNumberOfItems(mm), "two built-in + three custom")
+	assert.Equal(t, "File", testNSMenuItemTitle(testNSMenuItemAtIndex(mm, 1)))
+	assert.Equal(t, "More Stuff", testNSMenuItemTitle(testNSMenuItemAtIndex(mm, 2)))
+	assert.Equal(t, "Help", testNSMenuItemTitle(testNSMenuItemAtIndex(mm, 4)))
 
 	m := testNSMenuItemSubmenu(testNSMenuItemAtIndex(mm, 0))
 	assert.Equal(t, "", testNSMenuTitle(m), "app menu doesn't have a title")

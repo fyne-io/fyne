@@ -561,9 +561,7 @@ func (t *Table) ScrollToBottom() {
 		return
 	}
 
-	t.content.Offset.Y = y
-	t.offset.Y = y
-	t.finishScroll()
+	t.ScrollToOffset(fyne.NewPos(t.offset.X, y))
 }
 
 // ScrollToLeading scrolls horizontally to the leading edge of the table
@@ -574,9 +572,7 @@ func (t *Table) ScrollToLeading() {
 		return
 	}
 
-	t.content.Offset.X = 0
-	t.offset.X = 0
-	t.finishScroll()
+	t.ScrollToOffset(fyne.NewPos(0, t.offset.Y))
 }
 
 // ScrollToOffset scrolls the table to a specific position
@@ -600,9 +596,7 @@ func (t *Table) ScrollToTop() {
 		return
 	}
 
-	t.content.Offset.Y = 0
-	t.offset.Y = 0
-	t.finishScroll()
+	t.ScrollToOffset(fyne.NewPos(t.offset.X, 0))
 }
 
 // ScrollToTrailing scrolls horizontally to the trailing edge of the table
@@ -620,9 +614,7 @@ func (t *Table) ScrollToTrailing() {
 		return
 	}
 
-	t.content.Offset.X = scrollX
-	t.offset.X = scrollX
-	t.finishScroll()
+	t.ScrollToOffset(fyne.NewPos(scrollX, t.offset.Y))
 }
 
 // Tapped implements the [fyne.Tappable] interface.

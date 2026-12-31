@@ -36,8 +36,7 @@ func EnsureNotMain(fn func()) {
 	PrintFyneDoWarning()
 
 	log.Println("*** Error in Fyne call thread, fyne.Do[AndWait] called from main goroutine ***")
-	log.Println("*** This error needs to be addressed as it will become a deadlock soon ***")
-	log.Println("*** The next major Fyne release will disable this safety by default! ***")
+	log.Println("*** This error needs to be addressed it likely caused a deadlock ***")
 
 	logStackTop(2)
 	go fn()
@@ -56,8 +55,7 @@ func EnsureMain(fn func()) {
 	PrintFyneDoWarning()
 
 	log.Println("*** Error in Fyne call thread, this should have been called in fyne.Do[AndWait] ***")
-	log.Println("*** This error needs to be addressed as it could cause concurrent errors soon ***")
-	log.Println("*** The next major Fyne release will disable this safety by default! ***")
+	log.Println("*** This error needs to be addressed as it likely causes concurrency errors ***")
 
 	logStackTop(1)
 	fyne.DoAndWait(fn)
@@ -103,6 +101,6 @@ func PrintFyneDoWarning() {
 
 	warnedNotMigrated = true
 	log.Println("*** This application has not been migrated to the fyne.Do threading model ***")
-	log.Println("*** The next major Fyne release will remove this safety! ***")
+	log.Println("*** It is built with the temporary legacy_fynedo tag, which will be removed! ***")
 	log.Println("*** Read more at https://docs.fyne.io/started/goroutines ***")
 }

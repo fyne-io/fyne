@@ -1,9 +1,9 @@
 module fyne.io/fyne/v2
 
-go 1.22.0
+go 1.23.0
 
 require (
-	fyne.io/systray v1.12.3-0.20260810170012-af4e8e793ec4
+	fyne.io/systray v1.12.3
 	github.com/BurntSushi/toml v1.6.0
 	github.com/FyshOS/fancyfs v0.0.2
 	github.com/anthonynsimon/bild v0.14.0
@@ -11,7 +11,7 @@ require (
 	github.com/fsnotify/fsnotify v1.9.0
 	github.com/fyne-io/gl-js v0.2.1-0.20261121122654-840fe93a293a
 	github.com/fyne-io/glfw-js v0.4.0
-	github.com/fyne-io/image v0.1.1
+	github.com/fyne-io/image v0.1.2
 	github.com/fyne-io/oksvg v0.2.1-0.20260918172519-a9af55fa95d9
 	github.com/go-gl/gl v0.0.0-20260331235117-4566fea9a276
 	github.com/go-gl/glfw/v3.4/glfw v0.1.0-pre.2

@@ -3,6 +3,22 @@
 This file lists the main changes with each version of the Fyne toolkit.
 More detailed release notes can be found on the [releases page](https://github.com/fyne-io/fyne/releases). 
 
+## 2.9.0 - Ongoing
+
+### Added
+
+* 
+
+### Changed
+
+* Fyne now requires Go 1.23 and as a result drops support for macOS 10.15 Catalina
+* The fyne.Do threading model is now on by default - use "legacy_fynedo" tag to disable
+
+### Fixed
+
+* 
+
+
 ## 2.8.5 - 15 Dec 2026
 
 ### Fixed

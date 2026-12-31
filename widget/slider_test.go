@@ -51,6 +51,22 @@ func TestSlider_Binding(t *testing.T) {
 	assert.Equal(t, 5.0, s.Value)
 }
 
+func TestSlider_BindingAtMax(t *testing.T) {
+	val := binding.NewFloat()
+	assert.NoError(t, val.Set(9))
+	s := NewSlider(0, 10)
+	s.Step = 3
+	s.Bind(val)
+	defer s.Unbind()
+	waitForBinding()
+	assert.Equal(t, 9.0, s.Value)
+
+	s.TypedKey(&fyne.KeyEvent{Name: fyne.KeyRight})
+	f, err := val.Get()
+	assert.NoError(t, err)
+	assert.Equal(t, 10.0, f)
+}
+
 func TestSlider_Clamp(t *testing.T) {
 	s := &Slider{Min: 0, Max: 1, Step: 0.001}
 	s.Value = 0.959
@@ -275,6 +291,56 @@ func TestSlider_OnChanged_Float(t *testing.T) {
 
 	slider.SetValue(0.9)
 	assert.Equal(t, 4, changes)
+}
+
+func TestSlider_EndpointChanges(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		min, max float64
+		from, to float64
+		move     func(*Slider)
+	}{
+		{"right", 0, 10, 9, 10, func(s *Slider) { s.TypedKey(&fyne.KeyEvent{Name: fyne.KeyRight}) }},
+		{"left", 2, 12, 3, 2, func(s *Slider) { s.TypedKey(&fyne.KeyEvent{Name: fyne.KeyLeft}) }},
+		{"set value", 0, 10, 9, 10, func(s *Slider) { s.SetValue(10) }},
+		{"tap", 0, 10, 9, 10, func(s *Slider) {
+			s.Tapped(&fyne.PointEvent{Position: fyne.NewPos(s.Size().Width, 2)})
+		}},
+		{"drag", 0, 10, 9, 10, func(s *Slider) {
+			drag := &fyne.DragEvent{}
+			drag.Position = fyne.NewPos(s.Size().Width, 2)
+			s.Dragged(drag)
+			s.DragEnd()
+		}},
+		{"full step", 0, 12, 9, 12, func(s *Slider) { s.SetValue(12) }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := NewSlider(tt.min, tt.max)
+			s.Step = 3
+			s.Resize(s.MinSize())
+			s.SetValue(tt.from)
+
+			var changed, ended []float64
+			s.OnChanged = func(v float64) { changed = append(changed, v) }
+			s.OnChangeEnded = func(v float64) { ended = append(ended, v) }
+
+			tt.move(s)
+			tt.move(s) // Repeating the same action should not fire either callback again.
+			assert.Equal(t, tt.to, s.Value)
+			assert.Equal(t, []float64{tt.to}, changed)
+			assert.Equal(t, []float64{tt.to}, ended)
+		})
+	}
+}
+
+func TestSlider_EndpointRounding(t *testing.T) {
+	s := NewSlider(0, 0.9)
+	s.Step = 0.3
+	s.SetValue(0.9)
+	s.OnChanged = func(v float64) { t.Errorf("unexpected change to %v", v) }
+
+	s.SetValue(0.89) // Rounds to 0.8999999999999999.
+	s.SetValue(0.9)
 }
 
 func TestSlider_SetValue(t *testing.T) {

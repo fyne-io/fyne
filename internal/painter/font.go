@@ -525,6 +525,24 @@ func shapeString(faces shaping.Fontmap, s string, textSize fixed.Int26_6) *shape
 		shaped.steps = append(shaped.steps, shapeStep{out: shaper.Shape(in)})
 	}
 
+	// DrawString puts the replacement character in place of a glyph the font does
+	// not have, so such a glyph has to take up the width of that character.
+	replacementWidth := fixed.I(0)
+	for _, step := range shaped.steps {
+		for i := range step.out.Glyphs {
+			if step.out.Glyphs[i].GlyphID != 0 {
+				continue
+			}
+			if replacementWidth == 0 {
+				in.Text = []rune{replacementChar}
+				in.RunEnd = 1
+				in.Face = faces.ResolveFace(replacementChar)
+				replacementWidth = shaper.Shape(in).Advance
+			}
+			step.out.Glyphs[i].Advance = replacementWidth
+		}
+	}
+
 	if key.faces != nil {
 		if len(shapeCache) >= shapeCacheMax {
 			clear(shapeCache)

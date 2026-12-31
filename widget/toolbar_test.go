@@ -53,6 +53,18 @@ func TestToolbar_Replace(t *testing.T) {
 	assert.NotEqual(t, icon, render.Objects()[0].(*Button).Icon)
 }
 
+func TestToolbar_Refresh(t *testing.T) {
+	toolbar := NewToolbar(NewToolbarAction(theme.HomeIcon(), nil), NewToolbarSeparator())
+	render := test.TempWidgetRenderer(t, toolbar)
+	toolbar.Resize(toolbar.MinSize())
+	separator := render.Objects()[1]
+
+	toolbar.Refresh()
+
+	assert.Equal(t, separator.Size(), render.Objects()[1].Size())
+	assert.Equal(t, separator.Position(), render.Objects()[1].Position())
+}
+
 func TestToolbar_ItemPositioning(t *testing.T) {
 	toolbar := &Toolbar{
 		Items: []ToolbarItem{

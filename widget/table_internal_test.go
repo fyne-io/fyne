@@ -565,6 +565,35 @@ func TestTable_ScrollToBottom(t *testing.T) {
 	assert.Equal(t, want, table.content.Offset)
 }
 
+func TestTable_ScrollToEdges_MovesCells(t *testing.T) {
+	test.NewTempApp(t)
+
+	table := NewTable(
+		func() (int, int) { return 100, 100 },
+		func() fyne.CanvasObject { return NewLabel("placeholder") },
+		func(TableCellID, fyne.CanvasObject) {},
+	)
+	w := test.NewTempWindow(t, table)
+	w.Resize(fyne.NewSize(200, 200))
+
+	for name, scroll := range map[string]func(){
+		"bottom":   table.ScrollToBottom,
+		"leading":  table.ScrollToLeading,
+		"top":      table.ScrollToTop,
+		"trailing": table.ScrollToTrailing,
+	} {
+		t.Run(name, func(t *testing.T) {
+			start := fyne.NewPos(500, 500)
+			table.ScrollToOffset(start)
+			scroll()
+
+			offset := table.content.Offset
+			assert.NotEqual(t, start, offset)
+			assert.Equal(t, fyne.NewPos(-offset.X, -offset.Y), table.cells.Position())
+		})
+	}
+}
+
 func TestTable_ScrollToLeading(t *testing.T) {
 	test.NewTempApp(t)
 

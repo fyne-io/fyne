@@ -121,7 +121,11 @@ func (s *Slider) Tapped(e *fyne.PointEvent) {
 
 func (s *Slider) positionChanged(lastValue, currentValue float64) {
 	if s.almostEqual(lastValue, currentValue) {
-		return
+		// A short final step still counts unless the difference is just rounding.
+		atEndpoint := currentValue == s.Min || currentValue == s.Max
+		if !atEndpoint || math.Nextafter(lastValue, currentValue) == currentValue {
+			return
+		}
 	}
 
 	s.Refresh()

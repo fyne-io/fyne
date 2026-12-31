@@ -2,7 +2,11 @@
 
 package glfw
 
-import "fyne.io/fyne/v2"
+import (
+	"runtime"
+
+	"fyne.io/fyne/v2"
+)
 
 func (w *window) platformResize(canvasSize fyne.Size) {
 	d, ok := fyne.CurrentApp().Driver().(*gLDriver)
@@ -12,5 +16,8 @@ func (w *window) platformResize(canvasSize fyne.Size) {
 	}
 
 	w.canvas.Resize(canvasSize)
-	d.repaintWindow(w)
+	if runtime.GOOS == "darwin" {
+		d.animation.TickAnimations()
+		d.repaintWindow(w)
+	}
 }

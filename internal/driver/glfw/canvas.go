@@ -128,6 +128,8 @@ func (c *glCanvas) Resize(size fyne.Size) {
 		menu.Refresh()
 		menu.Resize(fyne.NewSize(nearestSize.Width, menuHeight))
 	}
+
+	c.SetDirty()
 }
 
 func (c *glCanvas) Scale() float32 {
@@ -140,7 +142,6 @@ func (c *glCanvas) SetContent(content fyne.CanvasObject) {
 	c.applyContent(content)
 
 	c.Resize(newSize)
-	c.SetDirty()
 }
 
 func (c *glCanvas) SetOnKeyDown(typed func(*fyne.KeyEvent)) {

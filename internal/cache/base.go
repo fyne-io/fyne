@@ -20,7 +20,7 @@ var (
 	// cachedNow is the clock sample setAlive uses. Reading the real clock there
 	// is an expensive operation and setAlive is called per-object per paint.
 	// cachedNow is updated on Clean, which should be called once per frame.
-	// Atomic because tests (and Resize/Refresh from goroutines in non-migrated apps)
+	// Atomic because tests (and Resize/Refresh from goroutines in legacy_fynedo apps)
 	// reach setAlive off the main thread while the draw loop is in Clean.
 	cachedNow atomic.Int64
 
@@ -86,6 +86,7 @@ func CleanCanvas(canvas fyne.Canvas) {
 
 		wid, ok := obj.(fyne.Widget)
 		if !ok {
+			overrides.Delete(obj) // Object is not part of a widget renderer
 			return true
 		}
 		rinfo, ok := renderers.LoadAndDelete(wid)
@@ -111,6 +112,10 @@ func destroyExpiredCanvases(now time.Time) {
 		if cinfo.isExpired(now) {
 			cinfo.replaced.Store(true)
 			canvases.Delete(obj)
+			// Destroy canvas objects without a renderer (non-widgets)
+			if _, ok := obj.(fyne.Widget); !ok {
+				overrides.Delete(obj)
+			}
 		}
 		return true
 	})
