@@ -149,6 +149,7 @@ func (d *gLDriver) runGL() (quitEarly bool) {
 	if f := fyne.CurrentApp().Lifecycle().(*app.Lifecycle).OnStarted(); f != nil {
 		f()
 	}
+	d.openedAtLaunch()
 
 	eventTick := time.NewTicker(time.Second / 60)
 	for {

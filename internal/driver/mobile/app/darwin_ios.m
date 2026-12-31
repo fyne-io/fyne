@@ -53,6 +53,41 @@ static void reportSize(UIView *view) {
 	updateConfig((int)lround(shape.width * scale), (int)lround(shape.height * scale));
 }
 
+// openURLs tells Go about the files or URLs that the system has asked this app to open.
+// A document that is opened where it is stored, rather than copied to us, is outside of our sandbox.
+// We start accessing those here and never stop, so that they can be read and written for as
+// long as the app runs. The access belongs to the process so it applies however the file is reached.
+static void openURLs(NSArray<NSURL *> *urls) {
+	static NSMutableArray<NSURL *> *accessing;
+	if (accessing == nil) {
+		accessing = [[NSMutableArray alloc] init];
+	}
+
+	int count = (int)urls.count;
+	if (count == 0) {
+		return;
+	}
+
+	char **list = malloc(sizeof(char *) * count);
+	for (int i = 0; i < count; i++) {
+		NSURL *url = urls[i];
+		if ([url isFileURL] && [url startAccessingSecurityScopedResource]) {
+			[accessing addObject:url];
+		}
+		list[i] = (char *)[[url absoluteString] UTF8String];
+	}
+	urlsOpened(list, count);
+	free(list);
+}
+
+static void openURLContexts(NSSet<UIOpenURLContext *> *contexts) {
+	NSMutableArray<NSURL *> *urls = [NSMutableArray arrayWithCapacity:contexts.count];
+	for (UIOpenURLContext *context in contexts) {
+		[urls addObject:context.URL];
+	}
+	openURLs(urls);
+}
+
 @implementation GoAppAppDelegate
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     int scale = 1;
@@ -97,6 +132,11 @@ static void reportSize(UIView *view) {
 
 // The application level callbacks below are only delivered on the classic life cycle;
 // with scenes UIKit calls the GoAppSceneDelegate equivalents instead.
+- (BOOL)application:(UIApplication *)application openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenURLOptionsKey, id> *)options {
+	openURLs(@[url]);
+	return YES;
+}
+
 - (void)applicationDidBecomeActive:(UIApplication * )application {
 	lifecycleFocused();
 }
@@ -153,6 +193,13 @@ static void reportSize(UIView *view) {
 	GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
 	self.window = [[UIWindow alloc] initWithWindowScene:windowScene];
 	[appDelegate showWindow:self.window];
+
+	// what the app was launched to open arrives here, not through scene:openURLContexts:
+	openURLContexts(connectionOptions.URLContexts);
+}
+
+- (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)URLContexts {
+	openURLContexts(URLContexts);
 }
 
 - (void)sceneDidBecomeActive:(UIScene *)scene {

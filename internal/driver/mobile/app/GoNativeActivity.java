@@ -59,6 +59,7 @@ public class GoNativeActivity extends NativeActivity {
 	private static final int PASSWORD_KEYBOARD_CODE = 3;
 
     private native void filePickerReturned(String str);
+    private native void uriOpened(String str);
     private native void insetsChanged(int top, int bottom, int left, int right);
     private native void keyboardTyped(String str);
     private native void keyboardDelete();
@@ -418,6 +419,10 @@ public class GoNativeActivity extends NativeActivity {
 		super.onCreate(savedInstanceState);
 		setupEntry();
 		updateTheme(getResources().getConfiguration());
+		if (savedInstanceState == null) {
+			// an activity that is being restored has reported what it was started to open already
+			handleOpenIntent(getIntent());
+		}
 
 		View view = findViewById(android.R.id.content).getRootView();
 		view.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
@@ -448,6 +453,36 @@ public class GoNativeActivity extends NativeActivity {
                 mTextEdit.addTextChangedListener(mTextWatcher);
             }
         });
+	}
+
+	@Override
+	protected void onNewIntent(Intent intent) {
+		super.onNewIntent(intent);
+		setIntent(intent);
+		handleOpenIntent(intent);
+	}
+
+	// handleOpenIntent tells the app about the content that an intent asked us to view.
+	// The intent grants us access to it for as long as this activity exists.
+	private void handleOpenIntent(Intent intent) {
+		if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) {
+			return;
+		}
+		Uri uri = intent.getData();
+		if (uri == null) {
+			return;
+		}
+
+		int flags = intent.getFlags();
+		if ((flags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+			try {
+				getContentResolver().takePersistableUriPermission(uri, flags &
+					(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+			} catch (SecurityException e) {
+				Log.w("Fyne", "could not keep access to opened content", e);
+			}
+		}
+		uriOpened(uri.toString());
 	}
 
 	@Override

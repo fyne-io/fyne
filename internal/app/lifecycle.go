@@ -15,6 +15,7 @@ type Lifecycle struct {
 	onBackground func()
 	onStarted    func()
 	onStopped    func()
+	onOpened     func([]fyne.URI)
 
 	onStoppedHookExecuted func()
 
@@ -39,6 +40,11 @@ func (l *Lifecycle) SetOnExitedForeground(f func()) {
 	l.onBackground = f
 }
 
+// SetOnOpened hooks into the app being asked to open one or more resources.
+func (l *Lifecycle) SetOnOpened(f func([]fyne.URI)) {
+	l.onOpened = f
+}
+
 // SetOnStarted hooks into an event that says the app is now running.
 func (l *Lifecycle) SetOnStarted(f func()) {
 	l.onStarted = f
@@ -57,6 +63,11 @@ func (l *Lifecycle) OnEnteredForeground() func() {
 // OnExitedForeground returns the focus lost hook, if one is registered.
 func (l *Lifecycle) OnExitedForeground() func() {
 	return l.onBackground
+}
+
+// OnOpened returns the opened hook, if one is registered.
+func (l *Lifecycle) OnOpened() func([]fyne.URI) {
+	return l.onOpened
 }
 
 // OnStarted returns the started hook, if one is registered.

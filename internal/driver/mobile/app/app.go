@@ -58,6 +58,13 @@ type FileFilter struct {
 	MimeTypes  []string
 }
 
+// OpenEvent is sent when the system asks this app to open one or more resources.
+// Any access that the system requires to read them has been set up before it is sent.
+type OpenEvent struct {
+	// URIs are the resources to open, in the form that the system uses to refer to them.
+	URIs []string
+}
+
 // PublishResult is the result of an App.Publish call.
 type PublishResult struct {
 	// BackBufferPreserved is whether the contents of the back buffer was

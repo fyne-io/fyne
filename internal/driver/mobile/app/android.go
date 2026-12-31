@@ -50,6 +50,7 @@ void showFileSave(JNIEnv* env, char* mimes, char* filename);
 void finish(JNIEnv* env, jobject ctx);
 
 void Java_org_golang_app_GoNativeActivity_filePickerReturned(JNIEnv *env, jclass clazz, jstring str);
+void Java_org_golang_app_GoNativeActivity_uriOpened(JNIEnv *env, jclass clazz, jstring str);
 */
 import "C"
 
@@ -358,6 +359,11 @@ func filePickerReturned(str *C.char) {
 
 	fileCallback(C.GoString(str), nil)
 	fileCallback = nil
+}
+
+//export uriOpened
+func uriOpened(str *C.char) {
+	theApp.events.In() <- OpenEvent{URIs: []string{C.GoString(str)}}
 }
 
 //export insetsChanged

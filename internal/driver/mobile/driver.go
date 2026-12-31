@@ -66,6 +66,8 @@ type driver struct {
 	onConfigChanged func(*Configuration)
 	painting        bool
 	running         bool
+	started         bool       // set once the started hook has run
+	pendingOpen     []fyne.URI // open requests the system sent before we started
 	queuedFuncs     *async.UnboundedChan[func()]
 	inertiaCancel   chan struct{}
 	touchPos        fyne.Position
@@ -230,6 +232,11 @@ func (d *driver) Run() {
 				if !ok {
 					return // events channel closed, app done
 				}
+				if open, ok := e.(app.OpenEvent); ok {
+					d.handleOpen(open)
+					continue
+				}
+
 				current := d.currentWindow()
 				if current == nil {
 					continue
@@ -240,29 +247,7 @@ func (d *driver) Run() {
 				case lifecycle.Event:
 					d.handleLifecycle(e, current)
 				case size.Event:
-					if e.WidthPx <= 0 {
-						continue
-					}
-					d.currentSize = e
-					currentOrientation = e.Orientation
-					currentDPI = e.PixelsPerPt * 72
-					d.setTheme(e.DarkMode)
-
-					dev := &d.device
-					insetChange := dev.safeTop != e.InsetTopPx || dev.safeBottom != e.InsetBottomPx ||
-						dev.safeLeft != e.InsetLeftPx || dev.safeRight != e.InsetRightPx
-					dev.safeTop = e.InsetTopPx
-					dev.safeLeft = e.InsetLeftPx
-					dev.safeBottom = e.InsetBottomPx
-					dev.safeRight = e.InsetRightPx
-					c.scale = fyne.CurrentDevice().SystemScaleForWindow(nil)
-					c.Painter().SetFrameBufferScale(1.0)
-
-					if insetChange {
-						current.canvas.sizeContent(current.canvas.size) // even if size didn't change we invalidate
-					}
-					// make sure that we paint on the next frame
-					c.Content().Refresh()
+					d.handleSize(e, current)
 				case paint.Event:
 					d.handlePaint(e, current)
 				case touch.Event:
@@ -345,6 +330,36 @@ func (d *driver) handleLifecycle(e lifecycle.Event, w *window) {
 	}
 }
 
+// pointsPerInch converts the pixels per point that a size event reports to dots per inch.
+const pointsPerInch = 72
+
+func (d *driver) handleSize(e size.Event, current *window) {
+	c, _ := current.Canvas().(*canvas)
+	if e.WidthPx <= 0 {
+		return
+	}
+	d.currentSize = e
+	currentOrientation = e.Orientation
+	currentDPI = e.PixelsPerPt * pointsPerInch
+	d.setTheme(e.DarkMode)
+
+	dev := &d.device
+	insetChange := dev.safeTop != e.InsetTopPx || dev.safeBottom != e.InsetBottomPx ||
+		dev.safeLeft != e.InsetLeftPx || dev.safeRight != e.InsetRightPx
+	dev.safeTop = e.InsetTopPx
+	dev.safeLeft = e.InsetLeftPx
+	dev.safeBottom = e.InsetBottomPx
+	dev.safeRight = e.InsetRightPx
+	c.scale = fyne.CurrentDevice().SystemScaleForWindow(nil)
+	c.Painter().SetFrameBufferScale(1.0)
+
+	if insetChange {
+		current.canvas.sizeContent(current.canvas.size) // even if size didn't change we invalidate
+	}
+	// make sure that we paint on the next frame
+	c.Content().Refresh()
+}
+
 func (d *driver) handlePaint(e paint.Event, w *window) {
 	c, _ := w.Canvas().(*canvas)
 	if e.Window != 0 { // not all paint events come from hardware
@@ -384,13 +399,46 @@ func (d *driver) handlePaint(e paint.Event, w *window) {
 	cache.Clean(true)
 }
 
-func (*driver) onStart() {
-	if f := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle).OnStarted(); f != nil {
-		f()
+// handleOpen tells the app that it has been asked to open the resources of an event.
+// Requests that arrive before the app has started are held until it has, as the system
+// can tell us what to open before it reports that the app is alive.
+func (d *driver) handleOpen(e app.OpenEvent) {
+	uris := make([]fyne.URI, 0, len(e.URIs))
+	for _, u := range e.URIs {
+		if uri := nativeURI(u); uri != nil {
+			uris = append(uris, uri)
+		}
+	}
+
+	if !d.started {
+		d.pendingOpen = append(d.pendingOpen, uris...)
+		return
+	}
+	d.opened(uris)
+}
+
+func (*driver) opened(uris []fyne.URI) {
+	if len(uris) == 0 {
+		return
+	}
+	if f := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle).OnOpened(); f != nil {
+		f(uris)
 	}
 }
 
-func (*driver) onStop() {
+func (d *driver) onStart() {
+	if f := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle).OnStarted(); f != nil {
+		f()
+	}
+
+	d.started = true
+	uris := d.pendingOpen
+	d.pendingOpen = nil
+	d.opened(uris)
+}
+
+func (d *driver) onStop() {
+	d.started = false
 	l, _ := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle)
 	if f := l.OnStopped(); f != nil {
 		l.QueueEvent(f)
