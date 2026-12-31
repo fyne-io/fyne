@@ -12,6 +12,7 @@ More detailed release notes can be found on the [releases page](https://github.c
 ### Changed
 
 * Fyne now requires Go 1.23 and as a result drops support for macOS 10.15 Catalina
+* The fyne.Do threading model is now on by default - use "legacy_fynedo" tag to disable
 
 ### Fixed
 

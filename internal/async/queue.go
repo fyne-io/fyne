@@ -1,92 +1,60 @@
-//go:build !migrated_fynedo
+//go:build !legacy_fynedo
 
 package async
 
-import (
-	"sync/atomic"
+import "fyne.io/fyne/v2"
 
-	"fyne.io/fyne/v2"
-)
+const defaultQueueCapacity = 64
 
-// CanvasObjectQueue implements lock-free FIFO freelist based queue.
-//
-// Reference: https://dl.acm.org/citation.cfm?doid=248052.248106
+// CanvasObjectQueue represents a single-threaded queue for managing canvas objects using a ring buffer.
 type CanvasObjectQueue struct {
-	head atomic.Pointer[itemCanvasObject]
-	tail atomic.Pointer[itemCanvasObject]
-	len  atomic.Uint64
+	buffer []fyne.CanvasObject
+	head   int
+	size   int
 }
 
-// NewCanvasObjectQueue returns a queue for caching values.
+// NewCanvasObjectQueue returns a queue for caching values with an initial capacity.
 func NewCanvasObjectQueue() *CanvasObjectQueue {
-	head := &itemCanvasObject{}
-	queue := &CanvasObjectQueue{}
-	queue.head.Store(head)
-	queue.tail.Store(head)
-	return queue
+	return &CanvasObjectQueue{buffer: make([]fyne.CanvasObject, defaultQueueCapacity)}
 }
 
-type itemCanvasObject struct {
-	next atomic.Pointer[itemCanvasObject]
-	v    fyne.CanvasObject
-}
-
-var itemCanvasObjectPool = Pool[*itemCanvasObject]{
-	New: func() *itemCanvasObject { return &itemCanvasObject{} },
-}
-
-// In puts the given value at the tail of the queue.
+// In adds the given value to the tail of the queue.
+// If the queue is full, it grows the buffer dynamically.
 func (q *CanvasObjectQueue) In(v fyne.CanvasObject) {
-	i := itemCanvasObjectPool.Get()
-	i.next.Store(nil)
-	i.v = v
-
-	var last, lastnext *itemCanvasObject
-	for {
-		last = q.tail.Load()
-		lastnext = last.next.Load()
-		if q.tail.Load() == last {
-			if lastnext == nil {
-				if last.next.CompareAndSwap(lastnext, i) {
-					q.tail.CompareAndSwap(last, i)
-					q.len.Add(1)
-					return
-				}
-			} else {
-				q.tail.CompareAndSwap(last, lastnext)
-			}
-		}
+	if q.size == len(q.buffer) {
+		buffer := make([]fyne.CanvasObject, len(q.buffer)*2)
+		copy(buffer, q.buffer[q.head:])
+		copy(buffer[len(q.buffer)-q.head:], q.buffer[:q.head])
+		q.buffer = buffer
+		q.head = 0
 	}
+
+	tail := (q.head + q.size) % len(q.buffer)
+	q.buffer[tail] = v
+	q.size++
 }
 
 // Out removes and returns the value at the head of the queue.
 // It returns nil if the queue is empty.
 func (q *CanvasObjectQueue) Out() fyne.CanvasObject {
-	var first, last, firstnext *itemCanvasObject
-	for {
-		first = q.head.Load()
-		last = q.tail.Load()
-		firstnext = first.next.Load()
-		if first == q.head.Load() {
-			if first == last {
-				if firstnext == nil {
-					return nil
-				}
-
-				q.tail.CompareAndSwap(last, firstnext)
-			} else {
-				v := firstnext.v
-				if q.head.CompareAndSwap(first, firstnext) {
-					q.len.Add(^uint64(0))
-					itemCanvasObjectPool.Put(first)
-					return v
-				}
-			}
-		}
+	if q.size == 0 {
+		return nil
 	}
+
+	first := q.buffer[q.head]
+	q.buffer[q.head] = nil
+	q.head = (q.head + 1) % len(q.buffer)
+	q.size--
+
+	if q.size == 0 && len(q.buffer) > 4*defaultQueueCapacity {
+		q.buffer = make([]fyne.CanvasObject, defaultQueueCapacity)
+		q.head = 0
+	}
+
+	return first
 }
 
-// Len returns the length of the queue.
+// Len returns the number of items in the queue.
 func (q *CanvasObjectQueue) Len() uint64 {
-	return q.len.Load()
+	return uint64(q.size) //gosec:disable G115 -- size is a count of queued items and is never negative
 }

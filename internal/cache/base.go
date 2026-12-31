@@ -20,7 +20,7 @@ var (
 	// cachedNow is the clock sample setAlive uses. Reading the real clock there
 	// is an expensive operation and setAlive is called per-object per paint.
 	// cachedNow is updated on Clean, which should be called once per frame.
-	// Atomic because tests (and Resize/Refresh from goroutines in non-migrated apps)
+	// Atomic because tests (and Resize/Refresh from goroutines in legacy_fynedo apps)
 	// reach setAlive off the main thread while the draw loop is in Clean.
 	cachedNow atomic.Int64
 
