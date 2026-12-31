@@ -47,6 +47,21 @@ func (a *fyneApp) SetSystemTrayWindow(w fyne.Window) {
 	a.Driver().(systrayDriver).SetSystemTrayWindow(w)
 }
 
+// HideSystemTray hides the system tray icon. The tray keeps its menu and
+// running state; call ShowSystemTray to show the icon again.
+func (a *fyneApp) HideSystemTray() {
+	if desk, ok := a.Driver().(systrayDriver); ok {
+		desk.HideSystemTray()
+	}
+}
+
+// ShowSystemTray shows the system tray icon after HideSystemTray.
+func (a *fyneApp) ShowSystemTray() {
+	if desk, ok := a.Driver().(systrayDriver); ok {
+		desk.ShowSystemTray()
+	}
+}
+
 //export themeChanged
 func themeChanged() {
 	fyne.CurrentApp().Settings().(*settings).setupTheme()

@@ -55,12 +55,21 @@ func (*gLDriver) HasSecondaryDisplay() bool {
 	return false // all the monitors had same origin, thus mirroring
 }
 
+func (d *gLDriver) startTray() {
+	if d.trayStart == nil || d.trayActive {
+		return
+	}
+	d.trayActive = true
+	d.trayStart()
+}
+
 func (d *gLDriver) SetSystemTrayMenu(m *fyne.Menu) {
 	if !systrayRunning {
 		systrayRunning = true
 		d.runSystray(m)
 	}
 
+	systray.Show()
 	d.refreshSystray(m)
 }
 
@@ -99,6 +108,12 @@ func (d *gLDriver) runSystray(m *fyne.Menu) {
 	w := d.CreateWindow("SystrayMonitor")
 	w.(*window).create()
 	w.SetCloseIntercept(d.Quit)
+
+	// Toggling the tray preference after the event loop has started must start
+	// the native tray now instead of waiting for runGL, which already ran.
+	if running.Load() {
+		d.startTray()
+	}
 }
 
 // systrayShortcutKeys maps the few key names that Fyne spells differently to the
@@ -277,6 +292,20 @@ func (d *gLDriver) SetSystemTrayWindow(w fyne.Window) {
 
 func (d *gLDriver) SystemTrayMenu() *fyne.Menu {
 	return d.systrayMenu
+}
+
+func (*gLDriver) HideSystemTray() {
+	if !systrayRunning {
+		return
+	}
+	systray.Hide()
+}
+
+func (*gLDriver) ShowSystemTray() {
+	if !systrayRunning {
+		return
+	}
+	systray.Show()
 }
 
 func (d *gLDriver) CurrentKeyModifiers() fyne.KeyModifier {

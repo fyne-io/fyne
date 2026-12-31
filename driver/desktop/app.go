@@ -20,4 +20,22 @@ type App interface {
 	//
 	// Since: 2.7
 	SetSystemTrayWindow(fyne.Window)
+
+	// HideSystemTray hides the system tray icon without closing the tray or
+	// its menu. The tray keeps running; call ShowSystemTray to show the icon
+	// again.
+	//
+	// Supported on Windows, macOS, Linux and BSD desktop builds. Calling
+	// HideSystemTray before a system tray has been created does nothing.
+	//
+	// Since: 2.9
+	HideSystemTray()
+
+	// ShowSystemTray shows the system tray icon again after HideSystemTray.
+	//
+	// Supported on Windows, macOS, Linux and BSD desktop builds. Calling
+	// ShowSystemTray before a system tray has been created does nothing.
+	//
+	// Since: 2.9
+	ShowSystemTray()
 }

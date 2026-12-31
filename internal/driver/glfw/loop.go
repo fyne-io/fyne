@@ -128,9 +128,7 @@ func (d *gLDriver) runGL() (quitEarly bool) {
 	}
 
 	d.init()
-	if d.trayStart != nil {
-		d.trayStart()
-	}
+	d.startTray()
 
 	fyne.CurrentApp().Settings().AddListener(func(set fyne.Settings) {
 		painter.ClearFontCache()
