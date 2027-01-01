@@ -457,3 +457,17 @@ func Test_colorAdvancedPicker_EditHex(t *testing.T) {
 	assert.Equal(t, "#80ffff", r.hex.Text)
 	assert.Equal(t, &color.NRGBA{R: 0x80, G: 0xff, B: 0xff, A: 0xff}, picker.Color())
 }
+
+func Test_colorAdvancedPicker_PasteChannel(t *testing.T) {
+	a := test.NewTempApp(t)
+	a.Clipboard().SetContent("17")
+
+	picker := newColorAdvancedPicker(color.White, nil)
+	r := test.TempWidgetRenderer(t, picker).(*colorPickerRenderer)
+	entry := test.TempWidgetRenderer(t, r.redChannel).(*colorChannelRenderer).entry
+
+	entry.TypedShortcut(&fyne.ShortcutSelectAll{})
+	entry.TypedShortcut(&fyne.ShortcutPaste{Clipboard: a.Clipboard()})
+	assert.Equal(t, "17", entry.Text)
+	assert.Equal(t, &color.NRGBA{R: 17, G: 0xff, B: 0xff, A: 0xff}, picker.Color())
+}
