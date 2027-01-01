@@ -2,9 +2,6 @@ package canvas_test
 
 import (
 	"bytes"
-	"image"
-	"image/color"
-	"image/png"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -98,7 +95,7 @@ func TestImage_AutomaticPathsDoNotRetryFailedLoad(t *testing.T) {
 }
 
 func TestImage_MinSizeLoadsResourceWithoutName(t *testing.T) {
-	res := &countingResource{name: "", content: []byte(testSVG)}
+	res := &countingResource{name: "", content: readTestData(t, "../theme/testdata/cancel_Paths.svg")}
 	img := canvas.NewImageFromResource(res)
 	img.MinSize()
 
@@ -115,7 +112,7 @@ func TestImage_MinSizeRetriesChangedResourceWithSameName(t *testing.T) {
 	img.MinSize()
 	assert.Equal(t, 1, strings.Count(buf.String(), "Failed to load image"), buf.String())
 
-	fixed := &countingResource{name: "same-name.png", content: testPNG()}
+	fixed := &countingResource{name: "same-name.png", content: readTestData(t, "../theme/icons/fyne.png")}
 	img.Resource = fixed
 	img.MinSize()
 
@@ -124,7 +121,7 @@ func TestImage_MinSizeRetriesChangedResourceWithSameName(t *testing.T) {
 }
 
 func TestImage_AutomaticPathsDoNotReloadSuccessfulSource(t *testing.T) {
-	res := &countingResource{name: "success-no-reload.svg", content: []byte(testSVG)}
+	res := &countingResource{name: "success-no-reload.svg", content: readTestData(t, "../theme/testdata/cancel_Paths.svg")}
 	img := canvas.NewImageFromResource(res)
 	img.Resize(fyne.NewSize(64, 64))
 	img.Refresh()
@@ -262,21 +259,13 @@ func TestImage_CornerRadius(t *testing.T) {
 	test.AssertRendersToImage(t, "image_cover_rounded_corners.png", c)
 }
 
-const testSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>`
-
-func testPNG() []byte {
-	img := image.NewNRGBA(image.Rect(0, 0, 10, 10))
-	for y := 0; y < 10; y++ {
-		for x := 0; x < 10; x++ {
-			img.SetNRGBA(x, y, color.NRGBA{R: 0xff, A: 0xff})
-		}
+func readTestData(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		panic(err)
-	}
-	return buf.Bytes()
+	return data
 }
 
 type countingResource struct {
