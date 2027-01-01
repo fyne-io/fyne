@@ -115,7 +115,7 @@ func ShareFilePaths(files []fyne.URI, copyAll bool) ([]string, error) {
 	paths := make([]string, 0, len(files))
 	for _, file := range files {
 		if !copyAll && file.Scheme() == fyne.URISchemeFile {
-			paths = append(paths, file.Path())
+			paths = append(paths, filepath.FromSlash(file.Path()))
 			continue
 		}
 
