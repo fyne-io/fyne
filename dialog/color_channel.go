@@ -125,21 +125,21 @@ func (r *colorChannelRenderer) updateObjects() {
 }
 
 type colorChannelEntry struct {
-	userChangeEntry
+	widget.Entry
 }
 
 func newColorChannelEntry(c *colorChannel) *colorChannelEntry {
 	e := &colorChannelEntry{}
 	e.Text = "0"
 	e.ExtendBaseWidget(e)
-	e.setOnChanged(func(text string) {
+	e.OnChanged = func(text string) {
 		value, err := strconv.Atoi(text)
 		if err != nil {
 			fyne.LogError("Couldn't parse: "+text, err)
 			return
 		}
 		c.SetValue(value)
-	})
+	}
 	return e
 }
 
@@ -148,41 +148,4 @@ func (e *colorChannelEntry) MinSize() fyne.Size {
 	minSize := fyne.MeasureText("000", theme.TextSize(), fyne.TextStyle{})
 	minSize = minSize.Add(fyne.NewSize(theme.Padding()*6, theme.Padding()*4))
 	return internal.MaxSizes(minSize, e.Entry.MinSize())
-}
-
-type userChangeEntry struct {
-	widget.Entry
-	userTyped bool
-}
-
-func newUserChangeEntry(text string) *userChangeEntry {
-	e := &userChangeEntry{}
-	e.Text = text
-	e.ExtendBaseWidget(e)
-	return e
-}
-
-func (e *userChangeEntry) setOnChanged(onChanged func(s string)) {
-	e.OnChanged = func(text string) {
-		if !e.userTyped {
-			return
-		}
-
-		e.userTyped = false
-
-		if onChanged != nil {
-			onChanged(text)
-		}
-	}
-	e.ExtendBaseWidget(e)
-}
-
-func (e *userChangeEntry) TypedRune(r rune) {
-	e.userTyped = true
-	e.Entry.TypedRune(r)
-}
-
-func (e *userChangeEntry) TypedKey(ev *fyne.KeyEvent) {
-	e.userTyped = true
-	e.Entry.TypedKey(ev)
 }
