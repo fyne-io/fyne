@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/data/binding"
 	"fyne.io/fyne/v2/driver/software"
 	"fyne.io/fyne/v2/internal/cache"
+	internalWidget "fyne.io/fyne/v2/internal/widget"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
@@ -340,6 +341,43 @@ func TestSelect_KeyboardControl(t *testing.T) {
 		assert.Equal(t, "", sel.Selected)
 		test.AssertRendersToMarkup(t, "select/kbdctrl_none_selected.xml", c)
 	})
+}
+
+func TestSelect_KeyboardScrollsPopupIntoView(t *testing.T) {
+	test.NewTempApp(t)
+
+	options := make([]string, 40)
+	for i := range options {
+		options[i] = fmt.Sprintf("Option %d", i)
+	}
+	sel := widget.NewSelect(options, nil)
+	w := test.NewWindow(&fyne.Container{Layout: layout.NewCenterLayout(), Objects: []fyne.CanvasObject{sel}})
+	defer w.Close()
+	w.Resize(fyne.NewSize(200, 200))
+	c := w.Canvas()
+	c.Focus(sel)
+
+	sel.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown}) // open the pop-up
+	overlays := c.Overlays().List()
+	require.Len(t, overlays, 1)
+	pop, ok := overlays[0].(*internalWidget.OverlayContainer).Content.(*widget.PopUpMenu)
+	require.True(t, ok, "the select pop-up should be a PopUpMenu")
+
+	scroll := menuVScroll(t, pop)
+	require.Less(t, scroll.Size().Height, scroll.Content.MinSize().Height,
+		"the test pop-up must be taller than its viewport")
+
+	const presses = 20
+	for i := 0; i < presses; i++ {
+		pop.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
+	}
+
+	active := pop.Menu.Items[presses-1]
+	itemTop := active.Position().Y
+	itemBottom := itemTop + active.Size().Height
+	assert.Greater(t, scroll.Offset.Y, float32(0), "the pop-up should scroll to reveal the active item")
+	assert.GreaterOrEqual(t, itemTop, scroll.Offset.Y)
+	assert.LessOrEqual(t, itemBottom, scroll.Offset.Y+scroll.Size().Height+1)
 }
 
 func TestSelect_Move(t *testing.T) {
