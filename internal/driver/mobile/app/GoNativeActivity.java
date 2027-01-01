@@ -5,6 +5,7 @@ import android.app.AlarmManager;
 import android.app.NativeActivity;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -276,6 +277,74 @@ public class GoNativeActivity extends NativeActivity {
         intent.putExtra(Intent.EXTRA_TITLE, filename);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(Intent.createChooser(intent, "Save File"), FILE_SAVE_CODE);
+    }
+
+    // -------------------------------------------------------------------------
+    // Sharing files with other apps.
+    //
+    // The files have been copied to the folder that FyneShareProvider serves, the
+    // paths are relative to it and separated by a new line. That provider must be
+    // declared in AndroidManifest.xml, see FyneShareProvider for the element that
+    // the packaging tool emits. If it is not registered the call returns false and
+    // the Go layer presents its own share dialog instead.
+    // -------------------------------------------------------------------------
+
+    static boolean shareFiles(String title, String text, String paths, String mime) {
+        if (goNativeActivity == null) {
+            return false;
+        }
+        return goNativeActivity.doShareFiles(title, text, paths, mime);
+    }
+
+    boolean doShareFiles(String title, String text, String paths, String mime) {
+        String authority = getPackageName() + FyneShareProvider.AUTHORITY_SUFFIX;
+        if (getPackageManager().resolveContentProvider(authority, 0) == null) {
+            return false;
+        }
+
+        ArrayList<Uri> uris = new ArrayList<Uri>();
+        for (String path : paths.split("\n")) {
+            if (path.isEmpty()) {
+                continue;
+            }
+            uris.add(new Uri.Builder().scheme("content").authority(authority).path(path).build());
+        }
+        if (uris.isEmpty()) {
+            return false;
+        }
+
+        Intent intent;
+        if (uris.size() == 1) {
+            intent = new Intent(Intent.ACTION_SEND);
+            intent.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+        } else {
+            intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
+            intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+        }
+        intent.setType(mime);
+        if (text != null && !text.isEmpty()) {
+            intent.putExtra(Intent.EXTRA_TEXT, text);
+        }
+        if (title != null && !title.isEmpty()) {
+            intent.putExtra(Intent.EXTRA_SUBJECT, title);
+            intent.putExtra(Intent.EXTRA_TITLE, title);
+        }
+
+        // the clip data carries the read permission through the chooser to the app that is picked
+        ClipData clip = ClipData.newRawUri(null, uris.get(0));
+        for (int i = 1; i < uris.size(); i++) {
+            clip.addItem(new ClipData.Item(uris.get(i)));
+        }
+        intent.setClipData(clip);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+        try {
+            startActivity(Intent.createChooser(intent, null));
+        } catch (Exception e) {
+            Log.e("Fyne", "Unable to share files", e);
+            return false;
+        }
+        return true;
     }
 
     // -------------------------------------------------------------------------

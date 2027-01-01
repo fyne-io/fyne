@@ -577,3 +577,96 @@ void keepScreenOn(uintptr_t jni_env, uintptr_t ctx, bool disabled) {
 
    	(*env)->CallVoidMethod(env, win, action, screenFlag);
 }
+
+// share
+
+// newJavaString creates a Java string from UTF-8 text.
+// NewStringUTF expects modified UTF-8, which cannot represent characters such as emoji.
+static jstring newJavaString(JNIEnv *env, const char *text) {
+	jsize len = (jsize)strlen(text);
+	jbyteArray bytes = (*env)->NewByteArray(env, len);
+	if (bytes == NULL) {
+		(*env)->ExceptionClear(env);
+		return NULL;
+	}
+	(*env)->SetByteArrayRegion(env, bytes, 0, len, (const jbyte*)text);
+
+	jclass strClass = find_class(env, "java/lang/String");
+	jmethodID init = find_method(env, strClass, "<init>", "([BLjava/lang/String;)V");
+	jstring charset = (*env)->NewStringUTF(env, "UTF-8");
+	jstring ret = (jstring)(*env)->NewObject(env, strClass, init, bytes, charset);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		return NULL;
+	}
+	return ret;
+}
+
+bool showShare(uintptr_t jni_env, uintptr_t ctx, char *title, char *text) {
+	JNIEnv *env = (JNIEnv*)jni_env;
+
+	jclass intentClass = find_class(env, "android/content/Intent");
+	jmethodID init = find_method(env, intentClass, "<init>", "(Ljava/lang/String;)V");
+	jmethodID setType = find_method(env, intentClass, "setType", "(Ljava/lang/String;)Landroid/content/Intent;");
+	jmethodID putExtra = find_method(env, intentClass, "putExtra", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
+	jmethodID createChooser = find_static_method(env, intentClass, "createChooser",
+		"(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;");
+
+	jstring textStr = newJavaString(env, text);
+	if (textStr == NULL) {
+		return false;
+	}
+
+	jobject intent = (*env)->NewObject(env, intentClass, init, (*env)->NewStringUTF(env, "android.intent.action.SEND"));
+	(*env)->CallObjectMethod(env, intent, setType, (*env)->NewStringUTF(env, "text/plain"));
+	(*env)->CallObjectMethod(env, intent, putExtra, (*env)->NewStringUTF(env, "android.intent.extra.TEXT"), textStr);
+	if (title != NULL) {
+		jstring titleStr = newJavaString(env, title);
+		if (titleStr != NULL) {
+			// the subject is used by apps such as email, the title by the preview in the share sheet
+			(*env)->CallObjectMethod(env, intent, putExtra, (*env)->NewStringUTF(env, "android.intent.extra.SUBJECT"), titleStr);
+			(*env)->CallObjectMethod(env, intent, putExtra, (*env)->NewStringUTF(env, "android.intent.extra.TITLE"), titleStr);
+		}
+	}
+
+	jobject chooser = (*env)->CallStaticObjectMethod(env, intentClass, createChooser, intent, NULL);
+
+	jclass ctxClass = (*env)->GetObjectClass(env, (jobject)ctx);
+	jmethodID startActivity = find_method(env, ctxClass, "startActivity", "(Landroid/content/Intent;)V");
+	(*env)->CallVoidMethod(env, (jobject)ctx, startActivity, chooser);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		return false;
+	}
+	return true;
+}
+
+// showShareFiles asks the activity to share files that have been copied to the share folder.
+// This returns false if the app was packaged without the Java code or provider that it needs.
+bool showShareFiles(uintptr_t jni_env, uintptr_t ctx, char *title, char *text, char *paths, char *mime) {
+	JNIEnv *env = (JNIEnv*)jni_env;
+
+	// the activity class is not visible to FindClass on this thread, but ctx is an instance of it
+	jclass cls = (*env)->GetObjectClass(env, (jobject)ctx);
+	jmethodID shareFiles = (*env)->GetStaticMethodID(env, cls, "shareFiles",
+		"(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z");
+	if (shareFiles == 0) {
+		(*env)->ExceptionClear(env);
+		return false;
+	}
+
+	jstring titleStr = title == NULL ? NULL : newJavaString(env, title);
+	jstring textStr = text == NULL ? NULL : newJavaString(env, text);
+	jstring pathsStr = newJavaString(env, paths);
+	jstring mimeStr = newJavaString(env, mime);
+	if (pathsStr == NULL || mimeStr == NULL) {
+		return false;
+	}
+
+	jboolean ok = (*env)->CallStaticBooleanMethod(env, cls, shareFiles, titleStr, textStr, pathsStr, mimeStr);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		return false;
+	}
+	return (bool)ok;
+}
