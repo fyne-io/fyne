@@ -640,3 +640,33 @@ bool showShare(uintptr_t jni_env, uintptr_t ctx, char *title, char *text) {
 	}
 	return true;
 }
+
+// showShareFiles asks the activity to share files that have been copied to the share folder.
+// This returns false if the app was packaged without the Java code or provider that it needs.
+bool showShareFiles(uintptr_t jni_env, uintptr_t ctx, char *title, char *text, char *paths, char *mime) {
+	JNIEnv *env = (JNIEnv*)jni_env;
+
+	// the activity class is not visible to FindClass on this thread, but ctx is an instance of it
+	jclass cls = (*env)->GetObjectClass(env, (jobject)ctx);
+	jmethodID shareFiles = (*env)->GetStaticMethodID(env, cls, "shareFiles",
+		"(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z");
+	if (shareFiles == 0) {
+		(*env)->ExceptionClear(env);
+		return false;
+	}
+
+	jstring titleStr = title == NULL ? NULL : newJavaString(env, title);
+	jstring textStr = text == NULL ? NULL : newJavaString(env, text);
+	jstring pathsStr = newJavaString(env, paths);
+	jstring mimeStr = newJavaString(env, mime);
+	if (pathsStr == NULL || mimeStr == NULL) {
+		return false;
+	}
+
+	jboolean ok = (*env)->CallStaticBooleanMethod(env, cls, shareFiles, titleStr, textStr, pathsStr, mimeStr);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		return false;
+	}
+	return (bool)ok;
+}

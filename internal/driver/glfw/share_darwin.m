@@ -3,7 +3,7 @@
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
 
-void showShare(void *win, char *text, char *url, float x, float y, float width, float height) {
+void showShare(void *win, char *text, char *url, char *files, float x, float y, float width, float height) {
     NSWindow *window = (NSWindow*)win;
 
     NSMutableArray *items = [NSMutableArray array];
@@ -17,6 +17,16 @@ void showShare(void *win, char *text, char *url, float x, float y, float width, 
             [items addObject:parsed];
         } else {
             [items addObject:link];
+        }
+    }
+
+    if (files != NULL) {
+        // the paths of the files are separated by a new line
+        NSString *paths = [NSString stringWithUTF8String:files];
+        for (NSString *path in [paths componentsSeparatedByString:@"\n"]) {
+            if ([path length] > 0) {
+                [items addObject:[NSURL fileURLWithPath:path]];
+            }
         }
     }
 

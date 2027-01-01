@@ -2,6 +2,7 @@ package dialog
 
 import (
 	"errors"
+	"io"
 	"net/url"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	intdriver "fyne.io/fyne/v2/internal/driver"
 	"fyne.io/fyne/v2/lang"
+	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
@@ -25,7 +27,7 @@ type ShareDialog struct {
 }
 
 // NewShare creates a share dialog for the specified content, to be presented over the parent window.
-// The content must have at least one of its Text or URL fields set.
+// The content must have at least one of its Text, URL or Files fields set.
 //
 // Since: 2.9
 func NewShare(content fyne.ShareContent, parent fyne.Window) *ShareDialog {
@@ -33,7 +35,7 @@ func NewShare(content fyne.ShareContent, parent fyne.Window) *ShareDialog {
 }
 
 // ShowShare presents the options for sharing the specified content over the parent window.
-// The content must have at least one of its Text or URL fields set.
+// The content must have at least one of its Text, URL or Files fields set.
 //
 // Since: 2.9
 func ShowShare(content fyne.ShareContent, parent fyne.Window) {
@@ -49,8 +51,8 @@ func (s *ShareDialog) SetAnchor(o fyne.CanvasObject) {
 
 // Show presents the share options to the user.
 func (s *ShareDialog) Show() {
-	if s.content.Text == "" && s.content.URL == nil {
-		fyne.LogError("Unable to share", errors.New("share content must set Text or URL"))
+	if !intdriver.ShareHasContent(s.content) {
+		fyne.LogError("Unable to share", errors.New("share content must set Text, URL or Files"))
 		return
 	}
 
@@ -92,10 +94,28 @@ func (s *ShareDialog) showFallback() {
 		title.Truncation = fyne.TextTruncateEllipsis
 		items = append(items, title)
 	}
-	preview := widget.NewLabel(intdriver.ShareText(s.content))
-	preview.Truncation = fyne.TextTruncateEllipsis
-	items = append(items, preview)
+	if text := intdriver.ShareText(s.content); text != "" {
+		preview := widget.NewLabel(text)
+		preview.Truncation = fyne.TextTruncateEllipsis
+		items = append(items, preview)
+	}
+	if len(s.content.Files) > 0 {
+		names := make([]string, len(s.content.Files))
+		for i, file := range s.content.Files {
+			names[i] = intdriver.ShareFileName(file)
+		}
+		files := widget.NewLabel(strings.Join(names, ", "))
+		files.Truncation = fyne.TextTruncateEllipsis
+		items = append(items, files)
+	}
 
+	run := func(f func() error) func() {
+		return func() {
+			if err := f(); err != nil {
+				ShowError(err, s.parent)
+			}
+		}
+	}
 	if s.content.Text != "" {
 		items = append(items, action(lang.L("Copy Text"), theme.ContentCopyIcon(), func() {
 			app.Clipboard().SetContent(s.content.Text)
@@ -106,14 +126,118 @@ func (s *ShareDialog) showFallback() {
 			app.Clipboard().SetContent(s.content.URL.String())
 		}))
 	}
-	items = append(items, action(lang.L("Send Email"), theme.MailComposeIcon(), func() {
-		if err := app.OpenURL(shareMailURL(s.content)); err != nil {
-			fyne.LogError("Unable to open email for share", err)
+	if email := s.emailAction(); email != nil {
+		items = append(items, action(lang.L("Send Email"), theme.MailComposeIcon(), run(email)))
+	}
+	if len(s.content.Files) > 0 {
+		if open := shareOpenWith(s.content); open != nil {
+			items = append(items, action(lang.L("Open With"), theme.FileApplicationIcon(), run(open)))
 		}
-	}))
+
+		if len(s.content.Files) == 1 {
+			items = append(items, action(lang.L("Save As"), theme.DocumentSaveIcon(), s.saveFile))
+		} else {
+			items = append(items, action(lang.L("Save to Folder"), theme.DocumentSaveIcon(), s.saveFiles))
+		}
+	}
 
 	d = NewCustom(lang.L("Share"), lang.L("Cancel"), container.NewVBox(items...), s.parent)
 	d.Show()
+}
+
+// emailAction returns the function that starts an email for the content,
+// or nil if this system has no way to send all of it by email.
+func (s *ShareDialog) emailAction() func() error {
+	if len(s.content.Files) > 0 {
+		return shareEmailFiles(s.content) // a mail link cannot carry attachments
+	}
+
+	return func() error {
+		return fyne.CurrentApp().OpenURL(shareMailURL(s.content))
+	}
+}
+
+// saveFile asks where the single shared file should be saved, and writes it there.
+func (s *ShareDialog) saveFile() {
+	file := s.content.Files[0]
+	// open the source first so that no file is created if it cannot be read
+	in, err := storage.Reader(file)
+	if err != nil {
+		ShowError(err, s.parent)
+		return
+	}
+
+	save := NewFileSave(func(out fyne.URIWriteCloser, err error) {
+		if err != nil || out == nil {
+			_ = in.Close()
+			if err != nil {
+				ShowError(err, s.parent)
+			}
+			return
+		}
+
+		if err = writeShareFile(in, out); err != nil {
+			ShowError(err, s.parent)
+		}
+	}, s.parent)
+	save.SetFileName(intdriver.ShareFileName(file))
+	save.Show()
+}
+
+// saveFiles asks for a folder and writes each of the shared files into it.
+func (s *ShareDialog) saveFiles() {
+	ShowFolderOpen(func(dir fyne.ListableURI, err error) {
+		if err != nil {
+			ShowError(err, s.parent)
+			return
+		}
+		if dir == nil {
+			return
+		}
+
+		for _, file := range s.content.Files {
+			err = saveShareFile(file, dir)
+			if err != nil {
+				ShowError(err, s.parent)
+				return
+			}
+		}
+	}, s.parent)
+}
+
+func saveShareFile(file fyne.URI, dir fyne.ListableURI) error {
+	dest, err := storage.Child(dir, intdriver.ShareFileName(file))
+	if err != nil {
+		return err
+	}
+
+	// open the source first so that no file is created if it cannot be read
+	in, err := storage.Reader(file)
+	if err != nil {
+		return err
+	}
+	out, err := storage.Writer(dest)
+	if err != nil {
+		_ = in.Close()
+		return err
+	}
+
+	return writeShareFile(in, out)
+}
+
+// writeShareFile copies the content to the writer and closes them both.
+// If the copy fails the incomplete file is removed.
+func writeShareFile(in io.ReadCloser, out fyne.URIWriteCloser) error {
+	_, err := io.Copy(out, in)
+	_ = in.Close()
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+
+	if err != nil {
+		_ = storage.Delete(out.URI())
+	}
+	return err
 }
 
 // shareMailURL builds the link that opens a new email containing the content.

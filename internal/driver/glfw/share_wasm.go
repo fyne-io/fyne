@@ -4,10 +4,12 @@ package glfw
 
 import (
 	"errors"
+	"io"
 	"syscall/js"
 
 	"fyne.io/fyne/v2"
 	intdriver "fyne.io/fyne/v2/internal/driver"
+	"fyne.io/fyne/v2/storage"
 )
 
 var _ intdriver.NativeSharer = (*window)(nil)
@@ -29,6 +31,15 @@ func (w *window) ShowNativeShare(content fyne.ShareContent, _ fyne.Position, _ f
 	}
 	if content.URL != nil {
 		data.Set("url", content.URL.String())
+	}
+
+	if len(content.Files) > 0 {
+		files, err := shareJSFiles(content.Files)
+		if err != nil {
+			fyne.LogError("Unable to prepare files to share", err)
+			return false
+		}
+		data.Set("files", files)
 	}
 
 	defer func() {
@@ -59,4 +70,32 @@ func (w *window) ShowNativeShare(content fyne.ShareContent, _ fyne.Position, _ f
 	})
 	navigator.Call("share", data).Call("then", done, failed)
 	return true
+}
+
+// shareJSFiles loads the content of each file into a browser File object.
+func shareJSFiles(files []fyne.URI) (js.Value, error) {
+	list := js.Global().Get("Array").New()
+	for _, file := range files {
+		in, err := storage.Reader(file)
+		if err != nil {
+			return js.Undefined(), err
+		}
+		content, err := io.ReadAll(in)
+		_ = in.Close()
+		if err != nil {
+			return js.Undefined(), err
+		}
+
+		bytes := js.Global().Get("Uint8Array").New(len(content))
+		js.CopyBytesToJS(bytes, content)
+		parts := js.Global().Get("Array").New()
+		parts.Call("push", bytes)
+
+		options := js.Global().Get("Object").New()
+		if mime := file.MimeType(); mime != "" {
+			options.Set("type", mime)
+		}
+		list.Call("push", js.Global().Get("File").New(parts, intdriver.ShareFileName(file), options))
+	}
+	return list, nil
 }

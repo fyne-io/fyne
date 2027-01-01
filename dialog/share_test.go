@@ -2,10 +2,13 @@ package dialog
 
 import (
 	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"fyne.io/fyne/v2"
 	intdriver "fyne.io/fyne/v2/internal/driver"
+	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
@@ -121,4 +124,45 @@ func TestShareMailURL(t *testing.T) {
 
 	mail = shareMailURL(fyne.ShareContent{Text: "1+1"})
 	assert.Equal(t, "mailto:?body=1%2B1", mail.String())
+}
+
+func TestShowShare_FallbackFiles(t *testing.T) {
+	test.NewTempApp(t)
+	w := test.NewTempWindow(t, widget.NewLabel("Content"))
+	w.Resize(fyne.NewSize(400, 400))
+	one := storage.NewFileURI("/tmp/one.txt")
+	two := storage.NewFileURI("/tmp/two.txt")
+
+	ShowShare(fyne.ShareContent{Files: []fyne.URI{one}}, w)
+	buttons := shareButtons(w)
+	assert.Contains(t, buttons, "Save As")
+	assert.NotContains(t, buttons, "Save to Folder")
+	assert.NotContains(t, buttons, "Copy Text")
+	assert.NotContains(t, buttons, "Copy Link")
+	test.Tap(buttons["Cancel"])
+
+	ShowShare(fyne.ShareContent{Text: "Hello", Files: []fyne.URI{one, two}}, w)
+	buttons = shareButtons(w)
+	assert.Contains(t, buttons, "Save to Folder")
+	assert.NotContains(t, buttons, "Save As")
+	assert.NotContains(t, buttons, "Open With")
+	assert.Contains(t, buttons, "Copy Text")
+}
+
+func TestSaveShareFile(t *testing.T) {
+	test.NewTempApp(t)
+	dir := t.TempDir()
+	source := filepath.Join(dir, "source.txt")
+	require.NoError(t, os.WriteFile(source, []byte("shared"), 0o600))
+	target := t.TempDir()
+	list, err := storage.ListerForURI(storage.NewFileURI(target))
+	require.NoError(t, err)
+
+	require.NoError(t, saveShareFile(storage.NewFileURI(source), list))
+	content, err := os.ReadFile(filepath.Join(target, "source.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "shared", string(content))
+
+	assert.Error(t, saveShareFile(storage.NewFileURI(filepath.Join(dir, "missing.txt")), list))
+	assert.NoFileExists(t, filepath.Join(target, "missing.txt"))
 }
