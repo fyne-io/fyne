@@ -50,6 +50,8 @@ func (d *gLDriver) SetSystemTrayMenu(m *fyne.Menu) {
 	// no-op for wasm apps using this driver
 }
 
+func (*gLDriver) startTray() {}
+
 func (d *gLDriver) catchTerm() {}
 
 func setDisableScreenBlank(disable bool) {
