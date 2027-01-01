@@ -33,7 +33,7 @@ func NewCard(title, subtitle string, content fyne.CanvasObject) *Card {
 
 // AccessibilityLabel for a card is its title, followed by the subtitle if set.
 //
-// Since: 2.8
+// Since: 2.9
 func (c *Card) AccessibilityLabel() string {
 	if c.Title == "" {
 		return c.Subtitle
@@ -46,7 +46,7 @@ func (c *Card) AccessibilityLabel() string {
 
 // AccessibilityRole for a card is fyne.AccessibleRoleContainer, so its content is also exposed.
 //
-// Since: 2.8
+// Since: 2.9
 func (*Card) AccessibilityRole() fyne.AccessibleRole {
 	return fyne.AccessibleRoleContainer
 }
