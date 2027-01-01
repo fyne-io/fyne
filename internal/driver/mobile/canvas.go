@@ -311,6 +311,11 @@ func matchesTapTarget(object fyne.CanvasObject) bool {
 	return false
 }
 
+func (c *canvas) eventAbsolutePosition(pos fyne.Position) fyne.Position {
+	inset, _ := c.InteractiveArea()
+	return pos.Subtract(inset)
+}
+
 func (c *canvas) tapDown(pos fyne.Position, tapID int) {
 	c.lastTapDown[tapID] = time.Now()
 	c.lastTapDownPos[tapID] = pos
@@ -339,7 +344,7 @@ func (c *canvas) tapDown(pos fyne.Position, tapID int) {
 		touchEv := &mobile.TouchEvent{}
 		touchEv.ID = tapID
 		touchEv.Position = objPos
-		touchEv.AbsolutePosition = pos
+		touchEv.AbsolutePosition = c.eventAbsolutePosition(pos)
 		wid.TouchDown(touchEv)
 		c.touched[tapID] = wid
 	}
@@ -384,7 +389,7 @@ func (c *canvas) tapMove(pos fyne.Position, tapID int,
 			touchEv := &mobile.TouchEvent{}
 			touchEv.ID = tapID
 			touchEv.Position = objPos
-			touchEv.AbsolutePosition = pos
+			touchEv.AbsolutePosition = c.eventAbsolutePosition(pos)
 			c.touched[tapID].TouchCancel(touchEv)
 			c.touched[tapID] = nil
 		}
@@ -449,7 +454,7 @@ func (c *canvas) tapMove(pos fyne.Position, tapID int,
 	ev := &fyne.DragEvent{}
 	draggedObjDelta := c.dragStart.Subtract(c.dragging.(fyne.CanvasObject).Position())
 	ev.Position = pos.Subtract(c.dragOffset).Add(draggedObjDelta)
-	ev.AbsolutePosition = pos
+	ev.AbsolutePosition = c.eventAbsolutePosition(pos)
 	ev.Dragged = offset
 
 	dragCallback(c.dragging, ev)
@@ -474,7 +479,7 @@ func (c *canvas) tapUp(pos fyne.Position, tapID int,
 		ev := &fyne.DragEvent{Dragged: previousDelta}
 		draggedObjDelta := c.dragStart.Subtract(c.dragging.(fyne.CanvasObject).Position())
 		ev.Position = pos.Subtract(c.dragOffset).Add(draggedObjDelta)
-		ev.AbsolutePosition = pos
+		ev.AbsolutePosition = c.eventAbsolutePosition(pos)
 		dragCallback(c.dragging, ev)
 		if c.draggingOuter != nil {
 			if c.otherDirection == container.ScrollVerticalOnly {
@@ -531,7 +536,7 @@ func (c *canvas) tapUp(pos fyne.Position, tapID int,
 			touchEv := &mobile.TouchEvent{}
 			touchEv.ID = tapID
 			touchEv.Position = objPos
-			touchEv.AbsolutePosition = pos
+			touchEv.AbsolutePosition = c.eventAbsolutePosition(pos)
 			wid.TouchUp(touchEv)
 		}
 	} else if wid := c.touched[tapID]; wid != nil {
@@ -539,14 +544,14 @@ func (c *canvas) tapUp(pos fyne.Position, tapID int,
 			touchEv := &mobile.TouchEvent{}
 			touchEv.ID = tapID
 			touchEv.Position = captured.touchPos
-			touchEv.AbsolutePosition = pos
+			touchEv.AbsolutePosition = c.eventAbsolutePosition(pos)
 			wid.TouchUp(touchEv)
 		}
 	}
 
 	ev := &fyne.PointEvent{
 		Position:         objPos,
-		AbsolutePosition: pos,
+		AbsolutePosition: c.eventAbsolutePosition(pos),
 	}
 	duration := time.Since(downTime)
 	c.clearCapturedTap(tapID)
@@ -582,7 +587,7 @@ func (c *canvas) tapUp(pos fyne.Position, tapID int,
 					return ok
 				})
 				if sec2, ok := co2.(fyne.SecondaryTappable); ok {
-					ev2 := &fyne.PointEvent{Position: objPos2, AbsolutePosition: pos}
+					ev2 := &fyne.PointEvent{Position: objPos2, AbsolutePosition: c.eventAbsolutePosition(pos)}
 					tapAltCallback(sec2, ev2)
 				}
 			}
