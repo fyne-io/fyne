@@ -15,6 +15,9 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
+// shareDialogWidth is the width that our own share dialog will be, if the window is large enough.
+const shareDialogWidth = 280
+
 // ShareDialog presents the options for sharing content with other apps.
 // Where the operating system provides a share interface it will be used,
 // otherwise a dialog is shown offering the actions available on this system.
@@ -142,6 +145,9 @@ func (s *ShareDialog) showFallback() {
 	}
 
 	d = NewCustom(lang.L("Share"), lang.L("Cancel"), container.NewVBox(items...), s.parent)
+	// the preview text is truncated so it asks for no width, allow it some room where the window has space
+	width := fyne.Min(shareDialogWidth, s.parent.Canvas().Size().Width-theme.Padding()*4)
+	d.Resize(fyne.NewSize(width, 0))
 	d.Show()
 }
 

@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"io"
 	"log"
+	"net/url"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -86,6 +87,30 @@ func dialogScreen(win fyne.Window) fyne.CanvasObject {
 		colorPicked(c, win)
 	}, win)
 	advancedPicker.Advanced = true
+
+	var shareLink, shareFile *widget.Button
+	shareLink = widget.NewButtonWithIcon("Share Link", theme.MailSendIcon(), func() {
+		link, _ := url.Parse("https://fyne.io/")
+		share := dialog.NewShare(fyne.ShareContent{
+			Title: "Fyne toolkit",
+			Text:  "Build cross platform apps with Fyne",
+			URL:   link,
+		}, win)
+		share.SetAnchor(shareLink) // where to attach the share options on systems that use a popover
+		share.Show()
+	})
+	shareFile = widget.NewButtonWithIcon("Share File", theme.FileIcon(), func() {
+		file, err := demoShareFile()
+		if err != nil {
+			dialog.ShowError(err, win)
+			return
+		}
+
+		share := dialog.NewShare(fyne.ShareContent{Title: "Fyne demo file", Files: []fyne.URI{file}}, win)
+		share.SetAnchor(shareFile)
+		share.Show()
+	})
+
 	return container.NewVScroll(container.NewVBox(
 		widget.NewButton("Info", func() {
 			dialog.ShowInformation("Information", "You should know this thing...", win)
@@ -103,6 +128,8 @@ func dialogScreen(win fyne.Window) fyne.CanvasObject {
 		openFile,
 		saveFile,
 		openFolder,
+		shareLink,
+		shareFile,
 		widget.NewButton("Color Picker", func() {
 			picker := dialog.NewColorPicker("Pick a Color", "What is your favorite color?", func(c color.Color) {
 				colorPicked(c, win)
@@ -139,6 +166,23 @@ func dialogScreen(win fyne.Window) fyne.CanvasObject {
 			}, win)
 		}),
 	))
+}
+
+// demoShareFile writes a small text file to the app storage that we can share with other apps.
+func demoShareFile() (fyne.URI, error) {
+	const name = "fyne-demo.txt"
+	store := fyne.CurrentApp().Storage()
+	out, err := store.Save(name)
+	if err != nil { // the file does not exist yet
+		out, err = store.Create(name)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer out.Close()
+
+	_, err = out.Write([]byte("Shared from the Fyne demo\n"))
+	return out.URI(), err
 }
 
 func imageOpened(f fyne.URIReadCloser) {

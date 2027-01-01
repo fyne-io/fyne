@@ -76,6 +76,9 @@ func TestShowShare_Fallback(t *testing.T) {
 	ShowShare(fyne.ShareContent{Text: "Hello", URL: link}, w)
 	buttons = shareButtons(w)
 	require.Contains(t, buttons, "Copy Link")
+	// wider than the content asks for, but limited by the 300 wide window
+	assert.Greater(t, buttons["Copy Link"].Size().Width, buttons["Copy Link"].MinSize().Width)
+	assert.Less(t, buttons["Copy Link"].Size().Width, float32(300))
 	test.Tap(buttons["Copy Link"])
 	assert.Equal(t, "https://fyne.io/", a.Clipboard().Content())
 	assert.Nil(t, w.Canvas().Overlays().Top())
