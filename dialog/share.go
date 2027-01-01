@@ -146,7 +146,7 @@ func (s *ShareDialog) showFallback() {
 
 	d = NewCustom(lang.L("Share"), lang.L("Cancel"), container.NewVBox(items...), s.parent)
 	// the preview text is truncated so it asks for no width, allow it some room where the window has space
-	width := fyne.Min(shareDialogWidth, s.parent.Canvas().Size().Width-theme.Padding()*4)
+	width := min(shareDialogWidth, s.parent.Canvas().Size().Width-theme.Padding()*4)
 	d.Resize(fyne.NewSize(width, 0))
 	d.Show()
 }

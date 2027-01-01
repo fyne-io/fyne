@@ -19,6 +19,15 @@ const ShareFolderName = "fyne-share"
 // it may read the content some time after the share was requested.
 const shareFileLife = 24 * time.Hour
 
+const (
+	// shareMimeAny is the mime type that matches a file of any type.
+	shareMimeAny = "*/*"
+
+	// the copies of shared files are private to this user
+	shareFolderMode os.FileMode = 0o700
+	shareFileMode   os.FileMode = 0o600
+)
+
 // NativeSharer is implemented by windows that may be able to present the share
 // user interface of the operating system.
 type NativeSharer interface {
@@ -70,23 +79,29 @@ func ShareFileMimeType(files []fyne.URI) string {
 	for _, file := range files {
 		mime := file.MimeType()
 		if mime == "" {
-			return "*/*"
+			return shareMimeAny
 		}
 
 		switch {
 		case common == "" || common == mime:
 			common = mime
-		case strings.SplitN(common, "/", 2)[0] == strings.SplitN(mime, "/", 2)[0]:
-			common = strings.SplitN(mime, "/", 2)[0] + "/*"
+		case shareMimeGroup(common) == shareMimeGroup(mime):
+			common = shareMimeGroup(mime) + "/*"
 		default:
-			return "*/*"
+			return shareMimeAny
 		}
 	}
 
 	if common == "" {
-		return "*/*"
+		return shareMimeAny
 	}
 	return common
+}
+
+// shareMimeGroup returns the first part of a mime type, such as "image" for "image/png".
+func shareMimeGroup(mime string) string {
+	group, _, _ := strings.Cut(mime, "/")
+	return group
 }
 
 // ShareFilePaths returns a path on the local file system for each of the files.
@@ -105,7 +120,7 @@ func ShareFilePaths(files []fyne.URI, copyAll bool) ([]string, error) {
 		}
 
 		if dir == "" {
-			if err := os.MkdirAll(root, 0o700); err != nil {
+			if err := os.MkdirAll(root, shareFolderMode); err != nil {
 				return nil, err
 			}
 			cleanShareFiles(root)
@@ -159,7 +174,7 @@ func copyShareFile(file fyne.URI, path string) error {
 	}
 	defer in.Close()
 
-	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //gosec:disable G304 -- the path is inside a folder that we created
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, shareFileMode) //gosec:disable G304 -- the path is inside a folder that we created
 	if err != nil {
 		return err
 	}
