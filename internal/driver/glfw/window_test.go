@@ -123,13 +123,13 @@ func TestWindow_NarrowerResizeDoesNotGrowHeight(t *testing.T) {
 	w.SetContent(container.NewGridWrap(fyne.NewSize(90, 90), objects...))
 	repaintWindow(w)
 
-	var height, hintHeight int
+	var height, appliedMinHeight int
 	runOnMain(func() {
 		w.processResized(640, 460)
 		w.canvas.EnsureMinSize()
 		w.fitContent()
 		height = w.height
-		hintHeight = w.minHeightHint
+		appliedMinHeight = w.appliedMinHeight
 	})
 
 	// Simulate the user making the window narrower. The reflowed grid needs
@@ -144,13 +144,13 @@ func TestWindow_NarrowerResizeDoesNotGrowHeight(t *testing.T) {
 		w.fitContent()
 		assert.False(t, w.shouldExpand)
 		assert.Equal(t, height, w.height)
-		assert.Equal(t, hintHeight, w.minHeightHint)
+		assert.Equal(t, appliedMinHeight, w.appliedMinHeight)
 
 		// A further layout pass at the same size must not start growing either.
 		w.fitContent()
 		assert.False(t, w.shouldExpand)
 		assert.Equal(t, height, w.height)
-		assert.Equal(t, hintHeight, w.minHeightHint)
+		assert.Equal(t, appliedMinHeight, w.appliedMinHeight)
 	})
 }
 

@@ -117,9 +117,8 @@ type window struct {
 	shouldWidth, shouldHeight       int
 	shouldExpand                    bool
 
-	// State used to decide whether a content min-size change should grow the window.
-	fitWidth      int // last width at which the content fitted inside the window
-	minHeightHint int // minimum height currently advertised to the window manager
+	lastFittedWidth  int
+	appliedMinHeight int
 
 	pending []func()
 
@@ -288,10 +287,8 @@ func (w *window) fitContent() {
 	growWidth := w.width < minWidth
 	growHeight := w.height < minHeight
 
-	// Avoid growing height when the window is narrower than the last width
-	// that fitted, as reflowing content can otherwise cause resize jumps.
-	suppressHeight := !w.fixedSize && growHeight && minHeight > 0 && w.width < w.fitWidth
-	if suppressHeight {
+	suppressHeightGrowth := !w.fixedSize && growHeight && minHeight > 0 && w.width < w.lastFittedWidth
+	if suppressHeightGrowth {
 		growHeight = false
 	}
 
@@ -314,18 +311,16 @@ func (w *window) fitContent() {
 		}
 		view.SetSizeLimits(w.requestedWidth, w.requestedHeight, w.requestedWidth, w.requestedHeight)
 	} else {
-		// Do not raise the minimum height when we just decided not to grow the
-		// window, otherwise the window manager may enforce it during a resize.
 		hintHeight := minHeight
-		if suppressHeight {
-			hintHeight = min(w.minHeightHint, minHeight)
+		if suppressHeightGrowth {
+			hintHeight = min(w.appliedMinHeight, minHeight)
 		}
 		view.SetSizeLimits(minWidth, hintHeight, glfw.DontCare, glfw.DontCare)
-		w.minHeightHint = hintHeight
+		w.appliedMinHeight = hintHeight
 	}
 
 	if !w.fixedSize && !growWidth && w.height >= minHeight {
-		w.fitWidth = w.width
+		w.lastFittedWidth = w.width
 	}
 }
 
