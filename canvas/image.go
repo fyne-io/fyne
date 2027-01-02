@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/internal/cache"
@@ -57,6 +58,8 @@ const (
 
 // Declare conformity with CanvasObject interface
 var _ fyne.CanvasObject = (*Image)(nil)
+
+var loadFailures sync.Map
 
 // Image describes a drawable image area that can render in a Fyne canvas
 // The image may be a vector or a bitmap representation, it will fill the area.
@@ -158,7 +161,7 @@ func (i *Image) Refresh() {
 	rc, err := i.updateReader()
 	if err != nil {
 		i.lastLoadError = err.Error()
-		fyne.LogError("Failed to load image", err)
+		logLoadFailure(i, "Failed to load image", err)
 		return
 	}
 	if rc != nil {
@@ -170,7 +173,7 @@ func (i *Image) Refresh() {
 		r, err := i.updateAspectAndMinSize(rc)
 		if err != nil {
 			i.lastLoadError = err.Error()
-			fyne.LogError("Failed to load image", err)
+			logLoadFailure(i, "Failed to load image", err)
 			return
 		}
 		if r != nil {
@@ -192,6 +195,7 @@ func (i *Image) Refresh() {
 
 		if width == 0 || height == 0 {
 			i.attemptedSource = ""
+			loadFailures.Delete(i.name())
 			return
 		}
 
@@ -199,7 +203,7 @@ func (i *Image) Refresh() {
 			tex, err := i.renderSVG(width, height)
 			if err != nil {
 				i.lastLoadError = err.Error()
-				fyne.LogError("Failed to render SVG", err)
+				logLoadFailure(i, "Failed to render SVG", err)
 				return
 			}
 			i.Image = tex
@@ -211,13 +215,14 @@ func (i *Image) Refresh() {
 			img, _, err := image.Decode(rc)
 			if err != nil {
 				i.lastLoadError = err.Error()
-				fyne.LogError("Failed to render image", err)
+				logLoadFailure(i, "Failed to render image", err)
 				return
 			}
 			i.Image = img
 		}
 	}
 
+	loadFailures.Delete(i.name())
 	i.previousRender = true
 	Refresh(i)
 }
@@ -258,11 +263,12 @@ func (i *Image) Resize(s fyne.Size) {
 		tex, err := i.renderSVG(s.Width, s.Height)
 		if err != nil {
 			i.lastLoadError = err.Error()
-			fyne.LogError("Failed to render SVG", err)
+			logLoadFailure(i, "Failed to render SVG", err)
 			return
 		}
 		i.Image = tex
 		i.lastLoadError = ""
+		loadFailures.Delete(i.name())
 		Refresh(i) // invalidate texture
 	} else if i.Image == nil && !i.loadAttemptFailed() {
 		i.Refresh()
@@ -337,6 +343,16 @@ func NewImageFromResource(res fyne.Resource) *Image {
 // The method for scaling can be set using the Fill field.
 func NewImageFromImage(img image.Image) *Image {
 	return &Image{Image: img}
+}
+
+func logLoadFailure(i *Image, reason string, err error) {
+	name := i.name()
+	msg := err.Error()
+	if prev, ok := loadFailures.Load(name); ok && prev == msg {
+		return
+	}
+	loadFailures.Store(name, msg)
+	fyne.LogError(reason, err)
 }
 
 func (i *Image) name() string {

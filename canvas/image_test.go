@@ -77,7 +77,37 @@ func TestImage_RefreshRetriesFailedLoad(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		img.Refresh()
 	}
-	assert.Equal(t, 10, strings.Count(buf.String(), "Failed to load image"), buf.String())
+	assert.Equal(t, 1, strings.Count(buf.String(), "Failed to load image"), buf.String())
+}
+
+func TestImage_LogsFailureOncePerSource(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	path := filepath.Join(t.TempDir(), "missing.png")
+	for i := 0; i < 5; i++ {
+		canvas.NewImageFromFile(path).Refresh()
+	}
+	assert.Equal(t, 1, strings.Count(buf.String(), "Failed to load image"), buf.String())
+}
+
+func TestImage_LogsFailureAgainAfterSuccess(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "flaky.png")
+	canvas.NewImageFromFile(path).Refresh()
+	assert.Equal(t, 1, strings.Count(buf.String(), "Failed to load image"), buf.String())
+
+	assert.NoError(t, os.WriteFile(path, readTestData(t, "../theme/icons/fyne.png"), 0o600))
+	canvas.NewImageFromFile(path).Refresh()
+
+	assert.NoError(t, os.Remove(path))
+	canvas.NewImageFromFile(path).Refresh()
+	assert.Equal(t, 2, strings.Count(buf.String(), "Failed to load image"), buf.String())
 }
 
 func TestImage_AutomaticPathsDoNotRetryFailedLoad(t *testing.T) {
