@@ -152,6 +152,16 @@ func TestImage_ResizeDoesNotRetryFailedLoad(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(buf.String(), "Failed to load image"), buf.String())
 }
 
+func TestImage_ResizeOriginalLoadsAfterZeroSizeAttempt(t *testing.T) {
+	res := &countingResource{name: "original.png", content: readTestData(t, "../theme/icons/fyne.png")}
+	img := canvas.NewImageFromResource(res)
+	img.FillMode = canvas.ImageFillOriginal
+	img.Aspect()
+	img.MinSize()
+	img.Resize(fyne.NewSize(100, 100))
+	assert.NotNil(t, img.Image)
+}
+
 func TestNewImageFromFile(t *testing.T) {
 	pwd, _ := os.Getwd()
 	path := filepath.Join(filepath.Dir(pwd), "theme", "icons", "fyne.png")
