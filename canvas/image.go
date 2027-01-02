@@ -191,6 +191,7 @@ func (i *Image) Refresh() {
 		height := size.Height
 
 		if width == 0 || height == 0 {
+			i.attemptedSource = ""
 			return
 		}
 
@@ -240,6 +241,9 @@ func (i *Image) Resize(s fyne.Size) {
 	}
 	i.baseObject.Resize(s)
 	if i.FillMode == ImageFillOriginal && i.Size().Height > 2 { // we can just ask for a GPU redraw to align
+		if i.Image == nil && !i.loadAttemptFailed() {
+			i.Refresh()
+		}
 		Refresh(i)
 		return
 	}
