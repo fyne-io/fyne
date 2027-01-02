@@ -122,6 +122,9 @@ type window struct {
 	shouldWidth, shouldHeight       int
 	shouldExpand                    bool
 
+	lastFittedWidth  int
+	appliedMinHeight int
+
 	pending []func()
 
 	lastWalkedTime   time.Time
@@ -284,15 +287,26 @@ func (w *window) fitContent() {
 	minWidth, minHeight := w.minSizeOnScreen()
 	view := w.viewport
 	w.shouldWidth, w.shouldHeight = w.width, w.height
-	if w.width < minWidth || w.height < minHeight {
-		if w.width < minWidth {
-			w.shouldWidth = minWidth
-		}
-		if w.height < minHeight {
-			w.shouldHeight = minHeight
-		}
+	w.shouldExpand = false
+
+	growWidth := w.width < minWidth
+	growHeight := w.height < minHeight
+
+	suppressHeightGrowth := !w.fixedSize && growHeight && minHeight > 0 && w.width < w.lastFittedWidth
+	if suppressHeightGrowth {
+		growHeight = false
+	}
+
+	if growWidth {
+		w.shouldWidth = minWidth
+	}
+	if growHeight {
+		w.shouldHeight = minHeight
+	}
+	if growWidth || growHeight {
 		w.shouldExpand = true // queue the resize to happen on main
 	}
+
 	if w.fixedSize {
 		if w.shouldWidth > w.requestedWidth {
 			w.requestedWidth = w.shouldWidth
@@ -302,7 +316,16 @@ func (w *window) fitContent() {
 		}
 		view.SetSizeLimits(w.requestedWidth, w.requestedHeight, w.requestedWidth, w.requestedHeight)
 	} else {
-		view.SetSizeLimits(minWidth, minHeight, glfw.DontCare, glfw.DontCare)
+		hintHeight := minHeight
+		if suppressHeightGrowth {
+			hintHeight = min(w.appliedMinHeight, minHeight)
+		}
+		view.SetSizeLimits(minWidth, hintHeight, glfw.DontCare, glfw.DontCare)
+		w.appliedMinHeight = hintHeight
+	}
+
+	if !w.fixedSize && !growWidth && w.height >= minHeight {
+		w.lastFittedWidth = w.width
 	}
 }
 
